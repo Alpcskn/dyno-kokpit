@@ -13,7 +13,7 @@ Raspberry Pi Pico 2 W / Pico W için Nordic UART Service (NUS) tabanlı **BLE + 
 ## Arduino IDE Ayarları (`arduino-pico`)
 
 1. **Tools → Board:** `Raspberry Pi Pico 2 W` (veya `Raspberry Pi Pico W`)
-2. **Tools → IP/Bluetooth Stack:** `No IP + Bluetooth` (sürümünüzde yoksa `IPv4 + Bluetooth`)
+2. **Tools → IP/Bluetooth Stack:** `IPv4 + Bluetooth` (`arduino-pico 6.0.0` `rpipico2w` için FQBN: `rp2040:rp2040:rpipico2w:ipbtstack=ipv4btcble`)
 3. Bluetooth olmayan düz Pico / Pico 2 için sketch başındaki `#define USE_BLE 0` değerini kullanın.
 
 ## Donanım Pinleri (Varsayılan)

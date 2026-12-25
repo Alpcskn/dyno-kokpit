@@ -9,8 +9,8 @@
 
 // =========================================================================
 // KART SECIMI: Pico 2 W / Pico W icin 1, Bluetooth olmayan duz Pico icin 0
-// Arduino IDE -> Tools -> IP/Bluetooth Stack -> "No IP + Bluetooth"
-// (surumunuzde yoksa "IPv4 + Bluetooth") secin!
+// Arduino IDE -> Tools -> IP/Bluetooth Stack -> "IPv4 + Bluetooth" secin!
+// (arduino-pico 6.0.0 FQBN: rp2040:rp2040:rpipico2w:ipbtstack=ipv4btcble)
 // =========================================================================
 #define USE_BLE 1
 
