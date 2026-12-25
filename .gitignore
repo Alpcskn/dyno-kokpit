@@ -1,0 +1,11 @@
+# Arduino / Editor geçici dosyaları
+*.elf
+*.bin
+*.uf2
+*.hex
+*.map
+build/
+.DS_Store
+Thumbs.db
+*.tmp
+__pycache__/

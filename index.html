@@ -1,0 +1,2125 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#09090b">
+  <title>DYNO KOKPİT — BLE &amp; USB Telemetri</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+  <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png">
+  <style>
+    :root {
+      --bg:#09090b; --panel:#111114; --panel-sub:#18181c; --card-bg:#151519;
+      --border:#26262c; --border-light:#32323a;
+      --blue:#3b82f6; --blue-fill:rgba(37,99,235,0.20); --blue-text:#60a5fa;
+      --red:#ef4444; --red-fill:rgba(153,27,27,0.32); --red-text:#f87171;
+      --green:#10b981; --green-fill:rgba(6,95,70,0.35); --green-text:#34d399;
+      --amber:#f59e0b; --amber-text:#fbbf24;
+      --text:#ffffff; --dim:#8e8e99;
+      --aura-color:#26262c; --aura-glow:rgba(59,130,246,0.0);
+      --modal-bg:rgba(17,17,20,0.95);
+      --mono:'JetBrains Mono','Fira Code','Consolas',ui-monospace,monospace;
+    }
+    * { box-sizing:border-box; }
+    body {
+      font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+      background:var(--bg); color:var(--text); margin:0; padding:14px 10px; overflow-x:hidden;
+    }
+    body.estop-flash { animation:estopFlash 0.6s ease-out; }
+    @keyframes estopFlash { 0%,100%{background:var(--bg);} 25%,75%{background:rgba(239,68,68,0.32);} }
+
+    .cockpit-shell {
+      max-width:1040px; margin:0 auto; background:var(--panel);
+      border:1px solid var(--border); border-radius:16px; padding:18px 20px;
+      box-shadow:0 20px 60px rgba(0,0,0,0.75); position:relative;
+    }
+
+    /* Üst Başlık */
+    .cockpit-header {
+      display:flex; justify-content:space-between; align-items:center;
+      border-bottom:1px solid var(--border); padding-bottom:14px; margin-bottom:14px;
+      flex-wrap:wrap; gap:10px;
+    }
+    .brand-title { font-size:1.38rem; font-weight:700; letter-spacing:0.8px; color:var(--text); margin:0; }
+    .brand-sub { font-size:0.78rem; color:var(--dim); margin-top:3px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+    .header-right { display:flex; align-items:center; gap:7px; flex-wrap:wrap; }
+
+    /* Bağlantı Bekleme Banner'ı */
+    .conn-banner {
+      background:#141419; border:1px dashed var(--blue); border-radius:12px;
+      padding:14px 16px; margin-bottom:16px; display:flex; justify-content:space-between;
+      align-items:center; flex-wrap:wrap; gap:10px;
+    }
+    .conn-banner.hidden { display:none; }
+
+    /* Kapsül Butonlar */
+    .pill-stop {
+      background:var(--red-fill); border:1px solid var(--red); color:var(--red-text);
+      padding:8px 18px; border-radius:999px; font-weight:700; font-size:0.82rem;
+      cursor:pointer; display:inline-flex; align-items:center; gap:7px; letter-spacing:0.5px;
+      transition:all 0.18s;
+    }
+    .pill-stop:hover { background:var(--red); color:#fff; box-shadow:0 0 20px rgba(239,68,68,0.55); transform:translateY(-1px); }
+    .stop-dot { width:10px; height:10px; border-radius:50%; background:var(--red); border:2px solid var(--red-text); display:inline-block; }
+
+    .pill-btn {
+      background:var(--card-bg); border:1px solid var(--border); color:var(--text);
+      padding:8px 13px; border-radius:999px; font-size:0.77rem; font-weight:600;
+      cursor:pointer; display:inline-flex; align-items:center; gap:6px; transition:all 0.18s;
+    }
+    .pill-btn:hover { border-color:var(--blue); color:var(--blue-text); box-shadow:0 0 12px rgba(59,130,246,0.22); transform:translateY(-1px); }
+    .pill-btn.blue { background:var(--blue-fill); border-color:var(--blue); color:var(--blue-text); }
+    .pill-btn.green { background:var(--green-fill); border-color:var(--green); color:var(--green-text); }
+    .pill-btn.red { background:var(--red-fill); border-color:var(--red); color:var(--red-text); }
+
+    /* Sekmeler */
+    .tabs { display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap; align-items:center; }
+    .tab-btn {
+      background:transparent; border:1px solid var(--border); color:var(--dim);
+      padding:8px 15px; border-radius:999px; font-family:var(--mono); font-size:0.75rem;
+      font-weight:700; letter-spacing:0.5px; cursor:pointer; transition:all 0.2s;
+      display:inline-flex; align-items:center; gap:6px; text-transform:uppercase;
+    }
+    .tab-btn:hover { border-color:var(--border-light); color:var(--text); background:var(--card-bg); }
+    .tab-btn.active {
+      background:var(--blue-fill); border-color:var(--blue); color:var(--blue-text);
+      box-shadow:0 0 16px rgba(59,130,246,0.22);
+    }
+    .tabs.disabled { pointer-events:none; opacity:0.35; }
+    .lock-ico { font-size:0.78rem; color:var(--amber); }
+    body.eng-unlocked .lock-ico { display:none; }
+
+    .tab-page { display:none; }
+    .tab-page.active { display:block; animation:fadeIn 0.2s ease-out; }
+    @keyframes fadeIn { from{opacity:0;} to{opacity:1;} }
+
+    /* 4'lü Telemetri Kart Grid'i */
+    .hud-grid { display:grid; grid-template-columns:repeat(4, 1fr); gap:12px; margin-bottom:16px; }
+    @media (max-width:860px) { .hud-grid { grid-template-columns:repeat(2, 1fr); } }
+    @media (max-width:480px) { .hud-grid { grid-template-columns:1fr; } }
+
+    .t-card, .sub-panel {
+      background:var(--card-bg); border:1px solid var(--border); border-radius:12px;
+      padding:14px 15px; position:relative; overflow:hidden;
+      transition:border-color 0.25s, box-shadow 0.25s;
+    }
+    .t-card:hover { border-color:var(--border-light); }
+    .aura-target { border-color:var(--aura-color); box-shadow:0 0 24px var(--aura-glow); }
+
+    .t-card::before, .sub-panel::before {
+      content:""; position:absolute; inset:0; pointer-events:none; z-index:1;
+      background:radial-gradient(280px circle at var(--mx, -500px) var(--my, -500px), rgba(255,255,255,0.05), transparent 70%);
+    }
+    .t-card > *, .sub-panel > * { position:relative; z-index:2; }
+
+    .tc-top {
+      display:flex; justify-content:space-between; align-items:flex-start;
+      font-family:var(--mono); font-size:0.73rem; color:var(--dim); letter-spacing:0.4px;
+      margin-bottom:8px; text-transform:uppercase; line-height:1.25;
+    }
+    .tc-big {
+      font-family:var(--mono); font-size:2rem; font-weight:700; color:var(--text);
+      line-height:1.1; margin:6px 0 12px 0; font-variant-numeric:tabular-nums;
+    }
+    .tc-big .unit { font-size:1.02rem; font-weight:500; color:var(--dim); margin-left:4px; }
+
+    .tc-bar-track {
+      width:100%; height:7px; background:#0c0c0e; border-radius:4px;
+      position:relative; overflow:visible; margin:10px 0 12px 0;
+    }
+    .tc-bar-fill { height:100%; width:0%; background:var(--blue); border-radius:4px; transition:width 0.1s ease-out, left 0.1s ease-out; position:absolute; top:0; left:0; }
+    .tc-bar-fill.green { background:var(--green); }
+    .tc-bar-fill.red { background:var(--red); }
+    .tc-bar-center { position:absolute; top:-2px; bottom:-2px; left:50%; width:2px; background:var(--border-light); z-index:2; }
+    .tc-bar-peak {
+      position:absolute; top:-2px; bottom:-2px; width:2px; background:var(--red);
+      left:0%; box-shadow:0 0 6px var(--red); transition:left 0.1s; z-index:3;
+    }
+
+    .tc-foot {
+      display:flex; justify-content:space-between; align-items:center;
+      font-family:var(--mono); font-size:0.73rem; color:var(--dim); margin-top:6px;
+    }
+
+    .cell-grid { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; margin:8px 0 10px 0; }
+    .cell-box {
+      background:#101013; border:1px solid var(--border); border-radius:6px;
+      padding:5px 2px 6px 2px; text-align:center; font-family:var(--mono);
+      position:relative; overflow:hidden;
+    }
+    .cell-box .c-lbl { font-size:0.61rem; color:var(--dim); display:block; margin-bottom:2px; }
+    .cell-box .c-val { font-size:0.74rem; font-weight:700; color:var(--text); }
+    .cell-box .c-bar { position:absolute; bottom:0; left:4px; right:4px; height:3px; background:var(--green); border-radius:2px; }
+
+    .osc-header {
+      display:flex; justify-content:space-between; align-items:center;
+      font-family:var(--mono); font-size:0.75rem; font-weight:700; letter-spacing:0.5px;
+      margin:4px 0 8px 0; flex-wrap:wrap; gap:8px;
+    }
+    .osc-legend { display:flex; align-items:center; gap:12px; font-weight:500; color:var(--dim); flex-wrap:wrap; }
+    .dot-blue { width:8px; height:8px; border-radius:50%; background:#3b82f6; display:inline-block; margin-right:5px; }
+    .dot-green { width:8px; height:8px; border-radius:50%; background:#10b981; display:inline-block; margin-right:5px; }
+
+    canvas { width:100%; background:#0d0d10; border:1px solid var(--border); border-radius:10px; display:block; }
+
+    .slider-panel { margin-top:16px; margin-bottom:16px; }
+    .slider-top { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:8px; }
+    .slider-title { font-family:var(--mono); font-size:0.85rem; font-weight:700; letter-spacing:0.5px; text-transform:uppercase; }
+    .slider-row { display:flex; align-items:center; gap:16px; margin:10px 0 16px 0; }
+    .slider-track-wrap { flex:1; position:relative; display:flex; align-items:center; }
+
+    input[type=range].cockpit-slider {
+      -webkit-appearance:none; width:100%; height:6px; border-radius:3px;
+      background:linear-gradient(90deg, #3b82f6 0%, #3b82f6 50%, #27272a 50%, #27272a 100%);
+      outline:none; margin:0; border:none;
+    }
+    input[type=range].cockpit-slider::-webkit-slider-thumb {
+      -webkit-appearance:none; width:14px; height:26px; border-radius:4px;
+      background:#ffffff; border:2px solid var(--blue); cursor:pointer;
+      box-shadow:0 0 10px rgba(59,130,246,0.8); transition:transform 0.1s;
+    }
+    .slider-readout {
+      font-family:var(--mono); font-size:1.1rem; font-weight:700; text-align:center;
+      min-width:74px; line-height:1.15; color:var(--text);
+    }
+    .slider-readout small { display:block; font-size:0.71rem; color:var(--dim); font-weight:500; margin-top:2px; }
+
+    .action-pills { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+
+    .sub-panel { margin-bottom:14px; }
+    .sub-panel h3 {
+      margin:0 0 12px 0; font-family:var(--mono); font-size:0.85rem; color:var(--blue-text);
+      border-bottom:1px solid var(--border); padding-bottom:8px;
+      display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;
+      text-transform:uppercase; letter-spacing:0.5px;
+    }
+    .form-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(145px, 1fr)); gap:10px; margin-bottom:12px; }
+    input:not([type=checkbox]):not([type=range]), select {
+      width:100%; background:#0c0c0f; border:1px solid var(--border); color:var(--text);
+      padding:8px 10px; border-radius:8px; margin-bottom:6px; font-family:var(--mono); font-size:0.85rem;
+    }
+    input:focus, select:focus { outline:none; border-color:var(--blue); }
+    label { font-size:0.75rem; color:var(--dim); display:block; margin-bottom:4px; font-weight:600; }
+
+    table { width:100%; border-collapse:collapse; font-family:var(--mono); font-size:0.79rem; text-align:center; }
+    th { background:#0c0c0f; color:var(--dim); padding:9px 8px; border-bottom:1px solid var(--border); position:sticky; top:0; z-index:5; }
+    td { padding:7px; border-bottom:1px solid var(--border); font-variant-numeric:tabular-nums; }
+    tr:nth-child(even) { background:rgba(255,255,255,0.015); }
+    tr:hover { background:rgba(59,130,246,0.08); }
+    .tbl-scroll { max-height:250px; overflow-y:auto; border:1px solid var(--border); border-radius:8px; margin:10px 0; }
+
+    .diag-box { display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; background:#0c0c0f; padding:12px; border-radius:8px; margin-bottom:12px; border:1px solid var(--border); font-family:var(--mono); font-size:0.86rem; text-align:center; }
+    .alert-box { background:rgba(245,158,11,0.08); border:1px solid var(--amber); color:var(--amber-text); padding:10px 14px; border-radius:8px; font-size:0.79rem; margin-top:10px; line-height:1.4; }
+
+    .toast-wrap { position:fixed; top:16px; right:16px; z-index:9999; display:flex; flex-direction:column; gap:8px; max-width:340px; pointer-events:none; }
+    .toast { background:var(--modal-bg); backdrop-filter:blur(12px); border:1px solid var(--border); border-left:4px solid var(--blue); color:var(--text); padding:11px 14px; border-radius:10px; font-size:0.81rem; font-weight:600; box-shadow:0 10px 30px rgba(0,0,0,0.65); animation:toastIn 0.22s ease-out; pointer-events:auto; position:relative; overflow:hidden; }
+    .toast.success { border-left-color:var(--green); }
+    .toast.danger { border-left-color:var(--red); }
+    .toast.warning { border-left-color:var(--amber); }
+    .toast-bar { position:absolute; bottom:0; left:0; height:3px; background:var(--blue); animation:toastBar 3s linear forwards; }
+    @keyframes toastIn { from{opacity:0; transform:translateX(40px);} to{opacity:1; transform:translateX(0);} }
+    @keyframes toastBar { from{width:100%;} to{width:0%;} }
+
+    .modal-backdrop { position:fixed; inset:0; background:rgba(0,0,0,0.75); backdrop-filter:blur(8px); z-index:1000; display:none; justify-content:center; align-items:center; padding:14px; }
+    .modal-backdrop.open { display:flex; animation:fadeIn 0.18s ease-out; }
+    .modal-box { background:var(--panel); border:1px solid var(--border-light); border-radius:14px; padding:20px; width:100%; max-width:340px; box-shadow:0 20px 50px rgba(0,0,0,0.85); }
+    .modal-box.shake { animation:shakeAnim 0.35s ease-in-out; border-color:var(--red); }
+    @keyframes shakeAnim { 0%,100%{transform:translateX(0);} 20%,60%{transform:translateX(-8px);} 40%,80%{transform:translateX(8px);} }
+
+    .pin-display { font-size:1.8rem; letter-spacing:10px; text-align:center; background:#09090b; border:1px solid var(--border); border-radius:10px; padding:10px; margin:10px 0 14px 0; font-family:var(--mono); color:var(--blue-text); min-height:52px; }
+    .numpad { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; }
+    .num-btn { background:var(--card-bg); border:1px solid var(--border); color:var(--text); font-family:var(--mono); font-size:1.15rem; font-weight:700; padding:12px; border-radius:10px; cursor:pointer; transition:all 0.15s; }
+    .num-btn:hover { border-color:var(--blue); color:var(--blue-text); background:var(--blue-fill); }
+
+    .prog-wrap { background:var(--card-bg); border:1px solid var(--blue); border-radius:10px; padding:10px 14px; margin-bottom:14px; display:none; }
+    .prog-bar-bg { width:100%; height:6px; background:#09090b; border-radius:3px; overflow:hidden; margin-top:6px; }
+    .prog-bar-fill { height:100%; width:0%; background:linear-gradient(90deg, var(--blue), var(--green)); transition:width 0.2s; }
+  </style>
+</head>
+<body>
+
+<div class="toast-wrap" id="toastWrap"></div>
+
+<!-- Cam PIN Giriş Modalı -->
+<div class="modal-backdrop" id="pinModal">
+  <div class="modal-box" id="pinModalBox">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+      <span style="font-family:var(--mono); font-weight:700; color:var(--blue-text); font-size:0.95rem;">🔐 MÜHENDİS YETKİ KİLİDİ</span>
+      <button class="pill-btn" style="padding:4px 10px;" onclick="closePinModal()">✕</button>
+    </div>
+    <p style="font-size:0.76rem; color:var(--dim); margin:0 0 8px 0;">4–7 haneli PIN kodunu girip <b>OK</b> (veya Enter) tuşuna basın (Varsayılan: 0000).</p>
+    <div class="pin-display" id="pinDots"></div>
+    <div class="numpad">
+      <button class="num-btn" onclick="pinPress('1')">1</button>
+      <button class="num-btn" onclick="pinPress('2')">2</button>
+      <button class="num-btn" onclick="pinPress('3')">3</button>
+      <button class="num-btn" onclick="pinPress('4')">4</button>
+      <button class="num-btn" onclick="pinPress('5')">5</button>
+      <button class="num-btn" onclick="pinPress('6')">6</button>
+      <button class="num-btn" onclick="pinPress('7')">7</button>
+      <button class="num-btn" onclick="pinPress('8')">8</button>
+      <button class="num-btn" onclick="pinPress('9')">9</button>
+      <button class="num-btn" style="color:var(--red-text);" onclick="pinPress('C')">SİL</button>
+      <button class="num-btn" onclick="pinPress('0')">0</button>
+      <button class="num-btn" style="background:var(--green-fill); border-color:var(--green); color:var(--green-text);" onclick="submitPin()">OK</button>
+    </div>
+  </div>
+</div>
+
+<div class="cockpit-shell">
+  <!-- Üst Başlık Barı -->
+  <div class="cockpit-header">
+    <div>
+      <h1 class="brand-title">DYNO KOKPİT</h1>
+      <div class="brand-sub">
+        <span>BLE &amp; USB Telemetri İstasyonu</span>
+        <span style="color:var(--border-light);">•</span>
+        <span id="connBadge" style="color:var(--dim); font-family:var(--mono); font-weight:700;">⚪ Bağlı Değil</span>
+      </div>
+    </div>
+    <div class="header-right">
+      <button class="pill-btn blue" id="btnBle" onclick="toggleBle()">🔵 Bluetooth Bağlan</button>
+      <button class="pill-btn" id="btnUsb" onclick="toggleUsbSerial()">🔌 USB Bağlan</button>
+      <button class="pill-btn" id="btnInstallPwa" style="display:none; border-color:var(--green); color:var(--green-text);" onclick="installPwa()">📲 Uygulamayı Kur</button>
+      <button class="pill-btn" id="btnMaster" onclick="toggleMaster()">🔓 Operatör Modu</button>
+      <button class="pill-stop" onclick="triggerEstop('STOP Butonu')">
+        <span class="stop-dot"></span> STOP
+      </button>
+    </div>
+  </div>
+
+  <!-- Bağlantı Yokken Yönlendirme Bandı -->
+  <div class="conn-banner" id="connBanner">
+    <div>
+      <div style="font-family:var(--mono); font-weight:700; color:var(--blue-text); font-size:0.86rem;">📡 TEST DÜZENEĞİNE BAĞLANIN</div>
+      <div style="font-size:0.78rem; color:var(--dim); margin-top:2px;">Telefon ve PC'den kablosuz <b>Bluetooth (BLE)</b> ile veya bilgisayardan kablolu <b>USB</b> ile bağlanabilirsiniz. Çevrimdışı kayıtlı testlerinize <b>TEST GEÇMİŞİ</b> sekmesinden ulaşabilirsiniz. (iOS'ta BLE için <b>Bluefy</b> tarayıcısını kullanın.)</div>
+    </div>
+    <div style="display:flex; gap:8px;">
+      <button class="pill-btn blue" onclick="toggleBle()">🔵 BLE Kart Seç</button>
+      <button class="pill-btn" onclick="toggleUsbSerial()">🔌 USB Port Seç</button>
+    </div>
+  </div>
+
+  <!-- Kapsül Sekme Barı -->
+  <div class="tabs" id="tabBar">
+    <button class="tab-btn active" id="tabBtnTest" onclick="showTab('tab-test', this)">TELEMETRİ HUD</button>
+    <button class="tab-btn" id="tabBtnHist" onclick="showTab('tab-history', this)">TEST GEÇMİŞİ</button>
+    <button class="tab-btn" id="tabBtnCal" onclick="tryEngTab('tab-cal', this)">KALİBRASYON <span class="lock-ico">🔒</span></button>
+    <button class="tab-btn" id="tabBtnHw" onclick="tryEngTab('tab-hw', this)">DONANIM <span class="lock-ico">🔒</span></button>
+    <button class="tab-btn" id="tabBtnFs" onclick="tryEngTab('tab-failsafe', this)">FAIL-SAFE <span class="lock-ico">🔒</span></button>
+
+    <div style="margin-left:auto; display:flex; align-items:center; gap:6px;">
+      <select id="unitSel" style="width:auto; margin:0; padding:5px 10px; border-radius:999px; font-size:0.74rem;" onchange="onUnitChange()">
+        <option value="g">BİRİM: GRAM (g)</option>
+        <option value="kgf">BİRİM: KGF</option>
+        <option value="N">BİRİM: NEWTON (N)</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 1. SEKME: TELEMETRİ HUD & TEST İSTASYONU                              -->
+  <!-- ===================================================================== -->
+  <div id="tab-test" class="tab-page active">
+
+    <div class="prog-wrap" id="testProgBox">
+      <div style="display:flex; justify-content:space-between; font-family:var(--mono); font-size:0.8rem; font-weight:700;">
+        <span id="progStepTxt" style="color:var(--blue-text);">⚡ OTOMATİK TEST HAZIRLANIYOR...</span>
+        <span id="progEtaTxt" style="color:var(--amber-text);">KALAN: -- SN</span>
+      </div>
+      <div class="prog-bar-bg"><div class="prog-bar-fill" id="progBarFill"></div></div>
+    </div>
+
+    <!-- 4'LÜ MAT SİYAH TELEMETRİ KARTLARI -->
+    <div class="hud-grid">
+      <!-- KART 1: PWM SİNYALİ -->
+      <div class="t-card aura-target">
+        <div class="tc-top">
+          <span>PWM SİNYALİ</span>
+          <span id="pk_load" style="color:var(--blue-text); font-weight:700;">0% NÖTR</span>
+        </div>
+        <div class="tc-big"><span id="g_pwm">1500</span><span class="unit">µs</span></div>
+        <div class="tc-bar-track">
+          <div class="tc-bar-center" id="pwmCenterTick"></div>
+          <div class="tc-bar-fill" id="bar_pwm" style="left:50%; width:0%;"></div>
+        </div>
+        <div class="tc-foot">
+          <span id="lblEscMode">Nötr: 1500 µs</span>
+          <span>Ok: ±5 µs</span>
+        </div>
+      </div>
+
+      <!-- KART 2: CANLI İTKİ -->
+      <div class="t-card aura-target">
+        <div class="tc-top">
+          <span>CANLI<br>İTKİ</span>
+          <span id="pk_thrust" style="text-align:right;">TEPE: 0<br>g</span>
+        </div>
+        <div class="tc-big"><span id="g_thrust">0</span><span class="unit" id="g_thrust_unit">g</span></div>
+        <div class="tc-bar-track">
+          <div class="tc-bar-fill green" id="bar_thrust" style="width:0%;"></div>
+          <div class="tc-bar-peak" id="pbar_thrust" style="left:0%;"></div>
+        </div>
+        <div class="tc-foot">
+          <span id="lblNewton">0.00 N</span>
+          <span id="g_thrust_dir" style="color:var(--green-text); font-weight:700;">İLERİ</span>
+        </div>
+      </div>
+
+      <!-- KART 3: AKIM & GÜÇ -->
+      <div class="t-card aura-target">
+        <div class="tc-top">
+          <span>AKIM &amp;<br>GÜÇ</span>
+          <span id="pk_curr" style="text-align:right;">TEPE: 0.0<br>A</span>
+        </div>
+        <div class="tc-big"><span id="g_curr">0.00</span><span class="unit">A</span></div>
+        <div class="tc-bar-track">
+          <div class="tc-bar-fill" id="bar_curr" style="width:0%;"></div>
+          <div class="tc-bar-peak" id="pbar_curr" style="left:0%;"></div>
+        </div>
+        <div class="tc-foot">
+          <span id="g_power">0 W</span>
+          <span id="g_eff">0.00 g/W</span>
+        </div>
+      </div>
+
+      <!-- KART 4: GERÇEK BESLEME GERİLİMİ, ÇÖKME (SAG) & ENERJİ -->
+      <div class="t-card aura-target">
+        <div class="tc-top">
+          <span>BESLEME GERİLİMİ</span>
+          <span id="lblBatState" style="color:var(--green-text); font-weight:700;">SABİT</span>
+        </div>
+        <div class="tc-big" style="margin-bottom:8px;"><span id="g_volt">0.00</span><span class="unit">V</span></div>
+        <div class="cell-grid">
+          <div class="cell-box" title="Motor dururken ölçülen referans gerilim">
+            <span class="c-lbl">BOŞTA</span><span class="c-val" id="v_idle">0.0V</span><div class="c-bar" style="background:var(--green);"></div>
+          </div>
+          <div class="cell-box" title="Yük altında düşülen en düşük gerilim">
+            <span class="c-lbl">MİN V</span><span class="c-val" id="v_min">0.0V</span><div class="c-bar" style="background:var(--blue);"></div>
+          </div>
+          <div class="cell-box" title="Anlık gerilim çökmesi (Voltage Sag)">
+            <span class="c-lbl">ÇÖKME</span><span class="c-val" id="v_sag">0.0V</span><div class="c-bar" id="bar_sag" style="background:var(--green);"></div>
+          </div>
+          <div class="cell-box" title="Harcanan toplam enerji (Wh)">
+            <span class="c-lbl">ENERJİ</span><span class="c-val" id="v_wh">0.0Wh</span><div class="c-bar" style="background:var(--amber);"></div>
+          </div>
+        </div>
+        <div class="tc-foot">
+          <span id="lblEnergy">Harcanan: 0 mAh</span>
+          <span id="lblPeakW">Maks: 0 W</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- CANLI OSİLOSKOP DALGA FORMU -->
+    <div id="oscWrap" style="margin-bottom:16px;">
+      <div class="osc-header">
+        <span>CANLI OSİLOSKOP DALGA FORMU</span>
+        <div class="osc-legend">
+          <span><i class="dot-green"></i>İtki</span>
+          <span><i class="dot-blue"></i>Akım</span>
+          <span id="oscScaleLbl" style="color:var(--text);">[Ölçek: 1000 g / 15 A]</span>
+          <button class="pill-btn" style="padding:3px 10px; font-size:0.7rem;" onclick="oscPaused=!oscPaused; this.innerText=oscPaused?'▶ Devam':'⏸ Duraklat';">⏸ Duraklat</button>
+          <button class="pill-btn" style="padding:3px 10px; font-size:0.7rem;" onclick="oscData=[]; drawOscilloscope();">🧹 Temizle</button>
+        </div>
+      </div>
+      <canvas id="oscCanvas" width="980" height="170" style="height:170px;"></canvas>
+    </div>
+
+    <!-- CANLI GAZ SÜRGÜSÜ (PWM) PANELİ -->
+    <div class="sub-panel slider-panel aura-target" id="boxManual">
+      <div class="slider-top">
+        <span class="slider-title">CANLI GAZ SÜRGÜSÜ (PWM)</span>
+        <label style="font-size:0.78rem; color:var(--dim); cursor:pointer; display:inline-flex; align-items:center; gap:6px; margin:0;">
+          <input type="checkbox" id="chkDeadman" checked style="width:auto; margin:0;">Bırakınca Nötr'e Dön (Yaylı Mod)
+        </label>
+      </div>
+
+      <div class="slider-row">
+        <div class="slider-track-wrap">
+          <input type="range" class="cockpit-slider" id="pwmSlider" min="1000" max="2000" value="1500" step="5"
+                 oninput="onSliderMove(this.value)" onmouseup="onSliderRelease()" ontouchend="onSliderRelease()">
+        </div>
+        <div class="slider-readout">
+          <span id="lblTargetPwm">1500</span>
+          <small>Uyg: <b id="lblLivePwm" style="color:var(--blue-text);">1500</b> µs</small>
+        </div>
+      </div>
+
+      <div class="action-pills" id="pwmQuickPills"></div>
+    </div>
+
+    <!-- OTOMATİK ADIMLI TEST KURULUM PANELİ -->
+    <div id="secPreTest" class="sub-panel">
+      <h3>
+        <span>🚀 OTOMATİK ADIMLI TEST &amp; ÇİFT YÖNLÜ TARAMA</span>
+        <span style="font-size:0.72rem; color:var(--dim); font-weight:500;">1100 ➔ 1900 girilirse merkezden dışa tarar</span>
+      </h3>
+      <div style="margin-bottom:10px;">
+        <label>Test Adı / Açıklama:</label>
+        <input type="text" id="t_name" value="DEGZ UTRAS Test #1" maxlength="31">
+      </div>
+      <div class="form-grid">
+        <div><label>Başlangıç PWM (µs)</label><input type="number" id="t_start" value="1500" min="1000" max="2000"></div>
+        <div><label>Bitiş PWM (µs)</label><input type="number" id="t_stop" value="1900" min="1000" max="2000"></div>
+        <div><label>PWM Adımı (µs)</label><input type="number" id="t_step" value="20" min="5" max="250"></div>
+        <div><label>Adım Süresi (ms, Min 400)</label><input type="number" id="t_delay" value="500" min="400" max="10000"></div>
+      </div>
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:6px;">
+        <label style="font-size:0.82rem; color:var(--green-text); cursor:pointer; display:inline-flex; align-items:center; gap:6px; margin:0;">
+          <input type="checkbox" id="t_autozero" checked style="width:auto; margin:0;"> Başlarken Otomatik Dara (0g) ve Sıfır Akım (0A) Al
+        </label>
+        <button class="pill-btn green" style="padding:10px 22px; font-size:0.86rem;" onclick="startTest()">🚀 OTOMATİK TESTİ BAŞLAT</button>
+      </div>
+    </div>
+
+    <!-- OTOMATİK TEST SONUÇ RAPORU VE LAZER GRAFİK -->
+    <div id="secReport" class="sub-panel" style="display:none;">
+      <h3>
+        <span id="repTestTitle">✅ TEST RAPORU</span>
+        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+          <span id="repSweetSpot" style="color:var(--green-text); font-size:0.76rem;"></span>
+          <span id="repSagInfo" style="color:var(--red-text); font-size:0.76rem;"></span>
+        </div>
+      </h3>
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; flex-wrap:wrap; gap:8px;">
+        <span style="font-size:0.75rem; color:var(--dim);">💡 İmleci grafik üzerinde gezdirerek adım detaylarını inceleyebilirsiniz. A/B kıyaslama PWM değerine göre hizalanır.</span>
+        <div style="display:flex; align-items:center; gap:6px;">
+          <span style="font-size:0.75rem; color:var(--dim);">Kıyasla (A/B):</span>
+          <select id="selCompareTest" style="width:auto; margin:0; padding:4px 10px; border-radius:999px; font-size:0.75rem;" onchange="onCompareChange()">
+            <option value="">Yok (Tek Grafik)</option>
+          </select>
+        </div>
+      </div>
+      <canvas id="repChart" width="960" height="230" style="height:230px; cursor:crosshair;"></canvas>
+      <div class="tbl-scroll">
+        <table>
+          <thead><tr><th>PWM (µs)</th><th>İtki</th><th>Yön</th><th>Akım (A)</th><th>Gerilim (V)</th><th>Güç (W)</th><th>Verim (g/W)</th></tr></thead>
+          <tbody id="tbReport"></tbody>
+        </table>
+      </div>
+      <div style="display:flex; gap:10px; margin-top:12px;">
+        <button class="pill-btn green" style="flex:2; justify-content:center; padding:11px;" onclick="downloadCsvData(latestTestData)">📊 Bu Testi Excel (.CSV) İndir</button>
+        <button class="pill-btn blue" style="flex:1; justify-content:center; padding:11px;" onclick="resetTestView()">🔄 Yeni Teste Hazırla</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 2. SEKME: TEST GEÇMİŞİ (KALICI YEREL ARŞİV)                           -->
+  <!-- ===================================================================== -->
+  <div id="tab-history" class="tab-page">
+    <div class="sub-panel">
+      <h3>
+        <span>📁 KAYITLI TEST ARŞİVİ (ÇEVRİMDIŞI TARAYICI HAFIZASI)</span>
+        <button class="pill-btn red" style="padding:4px 10px; font-size:0.7rem;" onclick="deleteSelectedLocalHistory()">🗑️ Seçiliyi Sil</button>
+      </h3>
+      <div style="display:flex; gap:10px; align-items:center; margin-bottom:12px; flex-wrap:wrap;">
+        <select id="selHistory" style="margin:0; flex:2; min-width:220px;" onchange="loadHistoryDetails()"></select>
+        <button class="pill-btn green" style="flex:1; justify-content:center; padding:10px;" onclick="downloadCsvData(selectedHistoryData)">📥 Seçiliyi İndir (.CSV)</button>
+      </div>
+      <div class="tbl-scroll">
+        <table>
+          <thead><tr><th>PWM</th><th>İtki</th><th>Yön</th><th>Akım (A)</th><th>Gerilim (V)</th><th>Güç (W)</th><th>Verim</th></tr></thead>
+          <tbody id="tbHistory"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 3. SEKME (MÜHENDİS): KALİBRASYON & KLONLAMA                           -->
+  <!-- ===================================================================== -->
+  <div id="tab-cal" class="tab-page">
+    <div class="sub-panel">
+      <h3>
+        <span>🔍 PICO ANALOG GİRİŞLERİ &amp; CANLI ÖNİZLEME</span>
+        <span style="font-size:0.8rem; color:var(--green-text);" id="calLiveSummary">0.00V | 0.00A | 0 g</span>
+      </h3>
+      <div class="diag-box">
+        <div>GP26 (ADC0): <b id="d_gp26" style="color:var(--blue-text);">0.000V</b></div>
+        <div>GP27 (ADC1): <b id="d_gp27" style="color:var(--blue-text);">0.000V</b></div>
+        <div>GP28 (ADC2): <b id="d_gp28" style="color:var(--blue-text);">0.000V</b></div>
+      </div>
+    </div>
+
+    <div class="sub-panel" style="border-color:var(--blue);">
+      <h3>
+        <span>🎛️ AKTİF KALİBRASYON KATSAYILARI (İNCE AYAR &amp; KLONLAMA)</span>
+        <div style="display:flex; gap:6px;">
+          <button class="pill-btn" onclick="exportCalJson()">📤 Yedekle (.json)</button>
+          <button class="pill-btn" onclick="document.getElementById('fileCalImport').click()">📥 Yedekten Yükle</button>
+          <input type="file" id="fileCalImport" accept=".json" style="display:none;" onchange="importCalJson(event)">
+        </div>
+      </h3>
+      <div class="form-grid">
+        <div><label>Batarya Voltaj Çarpanı</label><input type="number" step="0.0001" id="man_bat_mult" value="15.7000"></div>
+        <div><label>Akım Çarpanı (A/V)</label><input type="number" step="0.0001" id="man_curr_mult" value="13.4100"></div>
+        <div><label>Akım Sıfır Ofseti (0A Volt)</label><input type="number" step="0.00001" id="man_curr_zero" value="0.00500"></div>
+        <div><label>Loadcell Ölçek (Scale)</label><input type="number" step="0.001" id="man_hx_scale" value="215.000"></div>
+        <div><label>Loadcell Dara (Offset)</label><input type="number" step="1" id="man_hx_offset" value="0"></div>
+      </div>
+      <div style="display:flex; gap:10px; align-items:center;">
+        <button class="pill-btn green" style="flex:2; justify-content:center; padding:10px;" onclick="saveManualCal()">💾 Katsayıları Doğrudan Kaydet</button>
+        <button class="pill-btn" style="flex:1; justify-content:center; padding:10px;" onclick="loadInitialHw(false)">🔄 Karttan Oku</button>
+      </div>
+    </div>
+
+    <div class="sub-panel">
+      <h3>⚡ INA169 ÇOK NOKTALI AKIM KALİBRASYONU</h3>
+      <div style="background:#0c0c0f; padding:10px 12px; border-radius:8px; margin-bottom:10px; border:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <button class="pill-btn" style="border-color:var(--amber); color:var(--amber-text);" onclick="doCalZero()">1. Sıfır Akımı Kaydet (0A)</button>
+        <span style="font-family:var(--mono); font-size:0.82rem;">Net Sensör Gerilimi: <b id="dispNetCurrV" style="color:var(--blue-text);">0.000 V</b></span>
+      </div>
+      <div style="display:flex; gap:10px; align-items:flex-end;">
+        <div style="flex:1;"><label>Pensampermetre Gerçek Akım (A)</label><input type="number" step="0.1" id="cal_curr_a" placeholder="Örn: 12.5" style="margin:0;"></div>
+        <button class="pill-btn blue" style="padding:10px 16px;" onclick="addCurrPoint()">Noktayı Ekle</button>
+        <button class="pill-btn green" style="padding:10px 16px;" onclick="finishCurrScale()">Hesapla &amp; Kaydet</button>
+      </div>
+      <div class="tbl-scroll" style="max-height:120px; margin-top:10px;">
+        <table id="tbCurrCal"><thead><tr><th>#</th><th>Gerçek Akım (A)</th><th>Ölçülen Net Voltaj (V)</th></tr></thead><tbody></tbody></table>
+      </div>
+    </div>
+
+    <div class="sub-panel">
+      <h3>🔋 BATARYA ÇOK NOKTALI VOLTAJ KALİBRASYONU</h3>
+      <div style="display:flex; gap:10px; align-items:flex-end;">
+        <div style="flex:1;"><label>Multimetre Gerçek Volt (V)</label><input type="number" step="0.1" id="cal_volt_v" placeholder="Örn: 24.2" style="margin:0;"></div>
+        <button class="pill-btn blue" style="padding:10px 16px;" onclick="addVoltPoint()">Noktayı Ekle</button>
+        <button class="pill-btn green" style="padding:10px 16px;" onclick="finishVoltScale()">Hesapla &amp; Kaydet</button>
+      </div>
+      <div class="tbl-scroll" style="max-height:120px; margin-top:10px;">
+        <table id="tbVoltCal"><thead><tr><th>#</th><th>Gerçek Volt (V)</th><th>Ölçülen Ham (V)</th></tr></thead><tbody></tbody></table>
+      </div>
+    </div>
+
+    <div class="sub-panel">
+      <h3>⚖️ LOADCELL ÇOK NOKTALI İTKİ KALİBRASYONU</h3>
+      <div style="background:#0c0c0f; padding:10px 12px; border-radius:8px; margin-bottom:12px; border:1px solid var(--border); display:flex; justify-content:space-between; align-items:center;">
+        <span style="color:var(--dim); font-size:0.82rem;">Canlı Net ADC (Dara Düşülmüş):</span>
+        <b id="dispNetAdc" style="font-family:var(--mono); font-size:1.2rem; color:var(--blue-text);">0</b>
+      </div>
+      <button class="pill-btn" style="border-color:var(--amber); color:var(--amber-text);" onclick="doTare()">1. Boş Dara Al (Sıfırla)</button>
+      <div style="display:flex; gap:10px; margin-top:12px; align-items:flex-end;">
+        <div style="flex:1;"><label>Koyulan Gerçek Ağırlık (Gram)</label><input type="number" id="cal_w" placeholder="Örn: 1000" style="margin:0;"></div>
+        <button class="pill-btn blue" style="padding:10px 16px;" onclick="addCalPoint()">Noktayı Ekle</button>
+        <button class="pill-btn green" style="padding:10px 16px;" onclick="finishScale()">Hesapla &amp; Kaydet</button>
+      </div>
+      <div class="tbl-scroll" style="max-height:120px; margin-top:10px;">
+        <table id="tbCal"><thead><tr><th>#</th><th>Gerçek Ağırlık (g)</th><th>Ölçülen Net ADC</th></tr></thead><tbody></tbody></table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 4. SEKME (MÜHENDİS): DONANIM, BLE ADI & PIN AYARLARI                  -->
+  <!-- ===================================================================== -->
+  <div id="tab-hw" class="tab-page">
+    <div class="sub-panel">
+      <h3>🔧 DONANIM PİNLERİ &amp; BLE CİHAZ KİMLİĞİ</h3>
+      <div class="form-grid">
+        <div>
+          <label>Bluetooth Cihaz Adı ("Dyno" ile başlamalı)</label>
+          <input type="text" id="hw_dev_name" value="Dyno-Stand-01" maxlength="19">
+        </div>
+        <div>
+          <label>Batarya Voltaj Pini</label>
+          <select id="hw_pin_v">
+            <option value="26">GP26 (ADC0 - Standart)</option>
+            <option value="27">GP27 (ADC1)</option>
+            <option value="28">GP28 (ADC2)</option>
+          </select>
+        </div>
+        <div>
+          <label>INA169 Akım Pini</label>
+          <select id="hw_pin_a">
+            <option value="27">GP27 (ADC1 - Standart)</option>
+            <option value="26">GP26 (ADC0)</option>
+            <option value="28">GP28 (ADC2)</option>
+          </select>
+        </div>
+        <div>
+          <label>ESC Sinyal Çıkışı</label>
+          <select id="hw_esc"><option value="2">GP2 (Varsayılan)</option><option value="3">GP3</option><option value="12">GP12</option><option value="26">GP26 (ADC0 ile çakışır!)</option></select>
+        </div>
+        <div>
+          <label>ESC Tipi</label>
+          <select id="hw_esc_type">
+            <option value="1">3D / Çift Yönlü (1500µs Nötr)</option>
+            <option value="0">Standart Tek Yönlü (1000µs Durma)</option>
+          </select>
+        </div>
+        <div>
+          <label>HX711 Portu</label>
+          <select id="hw_hx"><option value="10-11">SCK: GP10, DOUT: GP11</option><option value="16-6">SCK: GP16, DOUT: GP6</option><option value="14-15">SCK: GP14, DOUT: GP15</option></select>
+        </div>
+      </div>
+      <div class="alert-box">
+        ⚠️ <b>NOT:</b> Bluetooth cihaz adını değiştirdiğinizde yeni adın aktif olması için Pico'yu bir kez yeniden başlatmanız gerekir. ESC pini ile Voltaj/Akım ADC pinleri aynı seçilemez.
+      </div>
+      <h3 style="margin-top:16px;">🔊 BUZZER (GP8) BİLDİRİMLERİ</h3>
+      <label style="color:var(--text); display:inline-block; margin-right:18px;"><input type="checkbox" id="hw_mario" style="width:auto;"> Test Başında Mario Müziği</label>
+      <label style="color:var(--text); display:inline-block;"><input type="checkbox" id="hw_beeps" style="width:auto;"> Test Bitiş &amp; Alarm Sinyalleri</label><br><br>
+      <button class="pill-btn green" style="padding:10px 20px;" onclick="saveHw()">💾 Donanım Ayarlarını Kaydet</button>
+
+      <h3 style="margin-top:20px;">🔐 MÜHENDİS PIN ŞİFRESİNİ DEĞİŞTİR</h3>
+      <div style="display:flex; gap:10px; align-items:center;">
+        <input type="password" inputmode="numeric" maxlength="7" id="new_pin_inp" placeholder="Yeni 4-7 Haneli Rakam (Örn: 14530)" style="margin:0; flex:2;">
+        <button class="pill-btn blue" style="flex:1; justify-content:center; padding:10px;" onclick="changePinCmd()">🔐 Şifreyi Güncelle</button>
+      </div>
+      <div style="font-size:0.74rem; color:var(--dim); margin-top:6px;">
+        🔒 Güvenlik gereği PIN sıfırlama (<code>RESET_PIN</code>) ve kablosuz devre dışı bırakma (<code>BLE 0</code>) CLI komutları yalnızca USB kablosu üzerinden çalışır.
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 5. SEKME (MÜHENDİS): FAIL-SAFE & RAMPA                                -->
+  <!-- ===================================================================== -->
+  <div id="tab-failsafe" class="tab-page">
+    <div class="sub-panel">
+      <h3>🛡️ EMNİYET LİMİTLERİ &amp; MOTOR RAMPA AYARLARI</h3>
+      <div class="form-grid">
+        <div><label>Maks. Akım Limiti (A)</label><input type="number" step="0.5" id="fs_max_a" value="95"></div>
+        <div><label>Maks. İtki Limiti (g)</label><input type="number" step="100" id="fs_max_g" value="19500"></div>
+        <div><label>Min. Batarya Voltajı (0=Kapalı)</label><input type="number" step="0.5" id="fs_min_v" value="0"></div>
+        <div>
+          <label>Manuel Gaz Rampa Hızı</label>
+          <select id="fs_ramp_speed">
+            <option value="0">Yumuşak / Güvenli (~2.0 sn)</option>
+            <option value="1">Dengeli (~1.2 sn)</option>
+            <option value="2">Çevik (~0.7 sn)</option>
+          </select>
+        </div>
+      </div>
+      <button class="pill-btn green" style="padding:10px 20px;" onclick="saveFailsafe()">💾 Emniyet ve Rampa Ayarlarını Kaydet</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // =========================================================================
+  // 1. PWA KURULUM & SERVICE WORKER KAYDI
+  // =========================================================================
+  let deferredInstallPrompt = null;
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    });
+  }
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    document.getElementById('btnInstallPwa').style.display = 'inline-flex';
+  });
+  async function installPwa() {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    document.getElementById('btnInstallPwa').style.display = 'none';
+  }
+
+  // =========================================================================
+  // 2. YARDIMCILAR (HTML ESCAPE, TOAST HUD, SPOTLIGHT)
+  // =========================================================================
+  function escapeHtml(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function showToast(msg, type = 'info') {
+    const wrap = document.getElementById('toastWrap');
+    const el = document.createElement('div');
+    el.className = 'toast ' + type;
+    const textEl = document.createElement('div');
+    textEl.textContent = String(msg);
+    const barEl = document.createElement('div');
+    barEl.className = 'toast-bar';
+    el.appendChild(textEl);
+    el.appendChild(barEl);
+    wrap.appendChild(el);
+    setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 250); }, 3000);
+  }
+
+  document.addEventListener('mousemove', (e) => {
+    document.querySelectorAll('.t-card, .sub-panel').forEach(el => {
+      const r = el.getBoundingClientRect();
+      el.style.setProperty('--mx', (e.clientX - r.left) + 'px');
+      el.style.setProperty('--my', (e.clientY - r.top) + 'px');
+    });
+  });
+
+  // =========================================================================
+  // 3. ÇİFT TAŞIYICILI HABERLEŞME KÖPRÜSÜ (WEB BLUETOOTH NUS + WEBSERIAL USB)
+  // =========================================================================
+  const NUS_SERVICE_UUID = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+  const NUS_RX_CHAR_UUID = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';
+  const NUS_TX_CHAR_UUID = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+
+  let bleDevice = null, bleRxChar = null, bleTxChar = null, bleConnected = false;
+  let bleReadBuffer = "", bleWriteChain = Promise.resolve();
+
+  let usbPort = null, usbWriter = null, usbReader = null, usbConnected = false;
+  let usbReadableClosed = null, usbWritableClosed = null, usbClosing = false;
+  let usbReadBuffer = "";
+
+  let reqIdCounter = 1, pendingReqs = {};
+  let activeHeavyReqs = 0;
+
+  function isDeviceConnected() { return bleConnected || usbConnected; }
+
+  function rejectAllPending(reason) {
+    Object.keys(pendingReqs).forEach(id => {
+      const entry = pendingReqs[id];
+      delete pendingReqs[id];
+      if (entry && entry.reject) entry.reject(new Error(reason));
+    });
+  }
+
+  function handleIncomingLine(line) {
+    if (!line.startsWith('@RES|')) return;
+    let parts = line.split('|');
+    if (parts.length < 4) return;
+    let id = parts[1], status = parseInt(parts[2], 10), payload = parts.slice(3).join('|');
+    if (pendingReqs[id]) {
+      const resolve = pendingReqs[id].resolve;
+      delete pendingReqs[id];
+      resolve({
+        ok: (status >= 200 && status < 300),
+        status: status,
+        json: async () => JSON.parse(payload),
+        text: async () => payload
+      });
+    }
+  }
+
+  // --- WEB BLUETOOTH (BLE) ---
+  async function toggleBle() {
+    if (!('bluetooth' in navigator)) {
+      return showToast("Bu tarayıcı Web Bluetooth desteklemiyor! Android/PC'de Chrome veya Edge, iOS'ta Bluefy kullanın.", "danger");
+    }
+    if (bleConnected) {
+      try { if (bleDevice && bleDevice.gatt.connected) bleDevice.gatt.disconnect(); } catch(e) {}
+      onBleDisconnected();
+      return;
+    }
+    if (usbConnected) await disconnectUsbSerial(true);
+
+    try {
+      bleDevice = await navigator.bluetooth.requestDevice({
+        filters: [{ namePrefix: 'Dyno' }],
+        optionalServices: [NUS_SERVICE_UUID]
+      });
+      bleDevice.removeEventListener('gattserverdisconnected', onBleDisconnected);
+      bleDevice.addEventListener('gattserverdisconnected', onBleDisconnected);
+
+      showToast(`🔵 ${bleDevice.name || 'Dyno'} bağlanıyor...`, "info");
+      const server = await bleDevice.gatt.connect();
+      const service = await server.getPrimaryService(NUS_SERVICE_UUID);
+      bleRxChar = await service.getCharacteristic(NUS_RX_CHAR_UUID);
+      bleTxChar = await service.getCharacteristic(NUS_TX_CHAR_UUID);
+
+      bleTxChar.addEventListener('characteristicvaluechanged', (ev) => {
+        const chunk = new TextDecoder().decode(ev.target.value);
+        bleReadBuffer += chunk;
+        let idx;
+        while ((idx = bleReadBuffer.indexOf('\n')) >= 0) {
+          let line = bleReadBuffer.slice(0, idx).trim();
+          bleReadBuffer = bleReadBuffer.slice(idx + 1);
+          handleIncomingLine(line);
+        }
+      });
+      await bleTxChar.startNotifications();
+
+      bleConnected = true;
+      bleReadBuffer = "";
+      updateConnUI();
+      showToast(`🔵 Bluetooth Bağlandı: ${bleDevice.name || 'Dyno'}`, "success");
+      setTimeout(() => loadInitialHw(true), 250);
+    } catch (e) {
+      if (e.name !== 'NotFoundError') {
+        showToast("BLE Bağlantı Hatası: " + e.message, "danger");
+      }
+    }
+  }
+
+  function onBleDisconnected() {
+    if (!bleConnected && !bleRxChar && !bleTxChar) return;
+    bleConnected = false;
+    bleRxChar = null;
+    bleTxChar = null;
+    bleReadBuffer = "";
+    rejectAllPending("Bluetooth bağlantısı kesildi");
+    updateConnUI();
+    showToast("⚪ Bluetooth bağlantısı kesildi.", "warning");
+  }
+
+  function queueBleWrite(str) {
+    const bytes = new TextEncoder().encode(str);
+    const task = bleWriteChain.then(async () => {
+      if (!bleConnected || !bleRxChar) throw new Error("BLE Bağlı Değil");
+      const useNoResp = !!(bleRxChar.properties && bleRxChar.properties.writeWithoutResponse && bleRxChar.writeValueWithoutResponse);
+      for (let i = 0; i < bytes.length; i += 20) {
+        const slice = bytes.slice(i, i + 20);
+        if (useNoResp) {
+          await bleRxChar.writeValueWithoutResponse(slice);
+        } else if (bleRxChar.writeValueWithResponse) {
+          await bleRxChar.writeValueWithResponse(slice);
+        } else {
+          await bleRxChar.writeValue(slice);
+        }
+        if (i + 20 < bytes.length) await new Promise(r => setTimeout(r, 8));
+      }
+    });
+    bleWriteChain = task.catch(() => {});
+    return task;
+  }
+
+  // --- WEBSERIAL (USB) ---
+  async function disconnectUsbSerial(silent = false) {
+    if (usbClosing) return;
+    usbClosing = true;
+    const reader = usbReader;
+    const writer = usbWriter;
+    const port = usbPort;
+    const rClosed = usbReadableClosed;
+    const wClosed = usbWritableClosed;
+
+    usbConnected = false;
+    usbReader = null;
+    usbWriter = null;
+    usbPort = null;
+    usbReadableClosed = null;
+    usbWritableClosed = null;
+    usbReadBuffer = "";
+
+    try { if (reader) await reader.cancel(); } catch(e) {}
+    try { if (rClosed) await rClosed.catch(() => {}); } catch(e) {}
+    try { if (writer) await writer.close(); } catch(e) {}
+    try { if (wClosed) await wClosed.catch(() => {}); } catch(e) {}
+    try { if (port) await port.close(); } catch(e) {}
+
+    usbClosing = false;
+    rejectAllPending("USB bağlantısı kesildi");
+    updateConnUI();
+    if (!silent) showToast("USB bağlantısı kapatıldı.", "info");
+  }
+
+  async function toggleUsbSerial() {
+    if (!('serial' in navigator)) {
+      return showToast("USB WebSerial sadece masaüstü Chrome/Edge'de çalışır. Telefondan Bluetooth ile bağlanın!", "warning");
+    }
+    if (usbConnected) {
+      await disconnectUsbSerial(false);
+      return;
+    }
+    if (bleConnected) {
+      try { if (bleDevice && bleDevice.gatt.connected) bleDevice.gatt.disconnect(); } catch(e) {}
+      onBleDisconnected();
+    }
+
+    try {
+      const port = await navigator.serial.requestPort();
+      await port.open({ baudRate: 115200, bufferSize: 4096 });
+      try { await port.setSignals({ dataTerminalReady: true, requestToSend: true }); } catch(e) {}
+
+      const encoder = new TextEncoderStream();
+      usbWritableClosed = encoder.readable.pipeTo(port.writable).catch(() => {});
+      usbWriter = encoder.writable.getWriter();
+
+      const decoder = new TextDecoderStream();
+      usbReadableClosed = port.readable.pipeTo(decoder.writable).catch(() => {});
+      usbReader = decoder.readable.getReader();
+
+      usbPort = port;
+      usbReadBuffer = "";
+      usbConnected = true;
+      port.addEventListener('disconnect', () => {
+        if (usbPort === port) disconnectUsbSerial(false);
+      });
+
+      updateConnUI();
+      readUsbLoop(usbReader);
+      showToast("🔌 USB WebSerial Bağlandı!", "success");
+      setTimeout(() => loadInitialHw(true), 200);
+    } catch (e) {
+      if (e.name !== 'NotFoundError') {
+        showToast("USB Port Açılamadı! Serial Monitor açıksa kapatın.", "danger");
+      }
+      await disconnectUsbSerial(true);
+    }
+  }
+
+  async function readUsbLoop(reader) {
+    try {
+      while (reader) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        if (value) {
+          usbReadBuffer += value;
+          let idx;
+          while ((idx = usbReadBuffer.indexOf('\n')) >= 0) {
+            let line = usbReadBuffer.slice(0, idx).trim();
+            usbReadBuffer = usbReadBuffer.slice(idx + 1);
+            handleIncomingLine(line);
+          }
+        }
+      }
+    } catch (e) {}
+    if (usbConnected && usbReader === reader) {
+      await disconnectUsbSerial(true);
+      showToast("⚪ USB bağlantısı kesildi.", "warning");
+    }
+  }
+
+  // --- ORTAK İSTEK YÖNLENDİRİCİ ---
+  async function backendFetch(url, opts = {}) {
+    if (!isDeviceConnected()) throw new Error("Cihaz Bağlı Değil");
+
+    const isHeavy = url.includes('get_latest_test') || url.includes('get_history') || url.includes('history_list');
+    let id = String(reqIdCounter++);
+    let safeUrl = String(url).replace(/\|/g, '/').replace(/[\r\n]/g, '');
+    let body = opts.body ? String(opts.body).replace(/[\r\n]/g, '') : '';
+    let cmd = `@REQ|${id}|${safeUrl}|${body}\n`;
+    let timeoutMs = isHeavy ? (bleConnected ? 25000 : 8000) : 3000;
+
+    if (isHeavy) activeHeavyReqs++;
+    return new Promise((resolve, reject) => {
+      let finished = false;
+      const cleanup = () => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        if (isHeavy && activeHeavyReqs > 0) activeHeavyReqs--;
+      };
+      let timer = setTimeout(() => {
+        delete pendingReqs[id];
+        cleanup();
+        reject(new Error("Zaman Aşımı"));
+      }, timeoutMs);
+
+      pendingReqs[id] = {
+        resolve: (res) => { cleanup(); resolve(res); },
+        reject: (err) => { cleanup(); reject(err); }
+      };
+
+      const sendPromise = bleConnected
+        ? queueBleWrite(cmd)
+        : (usbConnected && usbWriter ? usbWriter.write(cmd) : Promise.reject(new Error("Bağlı Değil")));
+
+      sendPromise.catch((e) => {
+        if (pendingReqs[id]) {
+          delete pendingReqs[id];
+          cleanup();
+          reject(e);
+        }
+      });
+    });
+  }
+
+  function updateConnUI() {
+    const b = document.getElementById('connBadge');
+    const btnBle = document.getElementById('btnBle');
+    const btnUsb = document.getElementById('btnUsb');
+    const banner = document.getElementById('connBanner');
+
+    if (bleConnected) {
+      b.innerText = "🔵 BLE: " + (bleDevice && bleDevice.name ? bleDevice.name : "Bağlı");
+      b.style.color = "var(--blue-text)";
+      btnBle.innerText = "🔵 BLE Kes";
+      btnUsb.innerText = "🔌 USB Bağlan";
+      banner.classList.add('hidden');
+    } else if (usbConnected) {
+      b.innerText = "🔌 USB Aktif";
+      b.style.color = "var(--green-text)";
+      btnUsb.innerText = "🔌 USB Kes";
+      btnBle.innerText = "🔵 Bluetooth Bağlan";
+      banner.classList.add('hidden');
+    } else {
+      b.innerText = "⚪ Bağlı Değil";
+      b.style.color = "var(--dim)";
+      btnBle.innerText = "🔵 Bluetooth Bağlan";
+      btnUsb.innerText = "🔌 USB Bağlan";
+      banner.classList.remove('hidden');
+    }
+  }
+
+  // =========================================================================
+  // 4. MÜHENDİS YETKİ KİLİDİ (4–7 HANELİ PIN DESTEKLİ)
+  // =========================================================================
+  let masterPin = "", pinBuffer = "";
+  let pendingTabId = null, pendingTabBtn = null;
+
+  function tryEngTab(tabId, btn) {
+    if (!isDeviceConnected()) return showToast("Önce Bluetooth veya USB ile bir karta bağlanın!", "warning");
+    if (masterPin !== "") {
+      showTab(tabId, btn);
+    } else {
+      pendingTabId = tabId;
+      pendingTabBtn = btn;
+      pinBuffer = "";
+      updatePinDots();
+      document.getElementById('pinModal').classList.add('open');
+    }
+  }
+
+  function toggleMaster() {
+    if (!isDeviceConnected()) return showToast("Önce Bluetooth veya USB ile bir karta bağlanın!", "warning");
+    if (masterPin !== "") {
+      lockEngineerMode("Operatör moduna geçildi.");
+    } else {
+      pendingTabId = null;
+      pendingTabBtn = null;
+      pinBuffer = "";
+      updatePinDots();
+      document.getElementById('pinModal').classList.add('open');
+    }
+  }
+
+  function closePinModal() {
+    pendingTabId = null;
+    pendingTabBtn = null;
+    document.getElementById('pinModal').classList.remove('open');
+  }
+
+  function pinPress(k) {
+    if (k === 'C') pinBuffer = "";
+    else if (pinBuffer.length < 7) pinBuffer += k;
+    updatePinDots();
+    // 5-7 haneli PIN girilebilmesi icin otomatik gonderim kaldirildi; OK/Enter ile gonderilir
+  }
+
+  function updatePinDots() {
+    document.getElementById('pinDots').innerText = "•".repeat(pinBuffer.length);
+  }
+
+  function submitPin() {
+    if (!pinBuffer) return;
+    if (!/^\d{4,7}$/.test(pinBuffer)) {
+      const box = document.getElementById('pinModalBox');
+      box.classList.remove('shake');
+      void box.offsetWidth;
+      box.classList.add('shake');
+      showToast("PIN 4 ile 7 rakam arasında olmalıdır.", "warning");
+      return;
+    }
+    backendFetch('/api/verify_pin?pin=' + encodeURIComponent(pinBuffer)).then(r => {
+      if (r.ok) {
+        masterPin = pinBuffer;
+        let targetId = pendingTabId, targetBtn = pendingTabBtn;
+        closePinModal();
+        updateMasterUI();
+        showToast("🔓 Mühendis Yetkisi Açıldı!", "success");
+        if (targetId && targetBtn) showTab(targetId, targetBtn);
+      } else {
+        pinBuffer = "";
+        updatePinDots();
+        const box = document.getElementById('pinModalBox');
+        box.classList.remove('shake');
+        void box.offsetWidth;
+        box.classList.add('shake');
+      }
+    }).catch(() => showToast("Cihaza ulaşılamadı!", "danger"));
+  }
+
+  function lockEngineerMode(reason) {
+    masterPin = "";
+    updateMasterUI();
+    const activePage = document.querySelector('.tab-page.active');
+    if (activePage && (activePage.id === 'tab-cal' || activePage.id === 'tab-failsafe' || activePage.id === 'tab-hw')) {
+      showTab('tab-test', document.getElementById('tabBtnTest'));
+    }
+    if (reason) showToast("🔒 " + reason, "warning");
+  }
+
+  function updateMasterUI() {
+    const isLocked = (masterPin === "");
+    document.body.classList.toggle('eng-unlocked', !isLocked);
+    const btn = document.getElementById('btnMaster');
+    btn.innerText = isLocked ? "🔓 Operatör Modu" : "🛠️ Mühendis (Kilitle)";
+    btn.className = isLocked ? "pill-btn" : "pill-btn green";
+  }
+
+  // =========================================================================
+  // 5. KLAVYE KISAYOLLARI (SPACE/ESC ACİL STOP & OK TUŞLARI ±5µs TRİM)
+  // =========================================================================
+  document.addEventListener('keydown', (e) => {
+    if (document.getElementById('pinModal').classList.contains('open')) {
+      if (e.key >= '0' && e.key <= '9') pinPress(e.key);
+      else if (e.key === 'Backspace') {
+        pinBuffer = pinBuffer.slice(0, -1);
+        updatePinDots();
+      }
+      else if (e.key === 'Enter') submitPin();
+      else if (e.key === 'Escape') closePinModal();
+      return;
+    }
+    const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+    const inText = (tag === 'INPUT' && (e.target.type === 'text' || e.target.type === 'password' || e.target.type === 'number'));
+
+    if ((e.code === 'Space' && !inText) || e.code === 'Escape') {
+      e.preventDefault();
+      triggerEstop('Klavye (' + e.code + ')');
+      return;
+    }
+    if (!inText && !isRunning && isDeviceConnected()) {
+      let step = e.shiftKey ? 25 : 5;
+      if (e.code === 'ArrowUp' || e.code === 'ArrowRight') {
+        e.preventDefault();
+        let v = Math.min(2000, parseInt(document.getElementById('pwmSlider').value, 10) + step);
+        quickPwm(v);
+      } else if (e.code === 'ArrowDown' || e.code === 'ArrowLeft') {
+        e.preventDefault();
+        let v = Math.max(1000, parseInt(document.getElementById('pwmSlider').value, 10) - step);
+        quickPwm(v);
+      }
+    }
+  });
+
+  function triggerEstop(source) {
+    document.body.classList.remove('estop-flash');
+    void document.body.offsetWidth;
+    document.body.classList.add('estop-flash');
+    updateSliderVisual(idlePwmVal);
+    if (isDeviceConnected()) sendCmd('/api/stop').catch(() => {});
+    showToast(`🛑 ACİL DURDURMA! (${source})`, 'danger');
+  }
+
+  // =========================================================================
+  // 6. TELEMETRİ, OSİLOSKOP VE KALICI YEREL TEST ARŞİVİ
+  // =========================================================================
+  let isRunning = false, idlePwmVal = 1500;
+  let calPoints = [], currCalPoints = [], voltCalPoints = [];
+  let sliderTimer = null, pollTimer = null;
+  let latestTestData = null, selectedHistoryData = null, compareTestData = null;
+  let lastStatus = null;
+
+  let peakThrust = 0, peakCurr = 0, peakPower = 0;
+  let idleVoltRef = 0, minVoltSeen = 0;
+  let maxLimA = 95, maxLimG = 19500;
+  let oscData = [], oscPaused = false;
+  let testStartTime = 0, expectedTestMs = 10000;
+
+  const LOCAL_HIST_KEY = 'dyno_local_archive_v1';
+
+  function getLocalArchive() {
+    try { return JSON.parse(localStorage.getItem(LOCAL_HIST_KEY) || '[]'); }
+    catch(e) { return []; }
+  }
+
+  function saveTestToLocalArchive(data) {
+    if (!data || !data.steps || data.steps.length === 0) return;
+    let list = getLocalArchive();
+    const record = {
+      uid: Date.now(),
+      dateStr: new Date().toLocaleString('tr-TR', { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' }),
+      id: data.id || 1,
+      name: data.name || 'Test',
+      startV: data.startV || 0,
+      minV: data.minV || 0,
+      maxG: Math.max(...data.steps.map(s => s.g), 0),
+      maxA: Math.max(...data.steps.map(s => s.a), 0),
+      steps: data.steps
+    };
+    list.unshift(record);
+    if (list.length > 40) list = list.slice(0, 40);
+    try { localStorage.setItem(LOCAL_HIST_KEY, JSON.stringify(list)); } catch(e) {}
+  }
+
+  function deleteSelectedLocalHistory() {
+    const sel = document.getElementById('selHistory');
+    if (!sel.value) return;
+    let list = getLocalArchive().filter(t => String(t.uid) !== sel.value);
+    try { localStorage.setItem(LOCAL_HIST_KEY, JSON.stringify(list)); } catch(e) {}
+    showToast("🗑️ Test yerel arşivden silindi.", "info");
+    refreshHistoryList();
+  }
+
+  function getUnit() {
+    return document.getElementById('unitSel').value;
+  }
+
+  function formatThrustValOnly(gVal) {
+    const u = getUnit();
+    if (u === 'kgf') return (gVal / 1000.0).toFixed(2);
+    if (u === 'N') return ((gVal / 1000.0) * 9.80665).toFixed(2);
+    return gVal.toFixed(0);
+  }
+
+  function formatThrust(gVal) {
+    return formatThrustValOnly(gVal) + ' ' + getUnit();
+  }
+
+  function renderQuickPwmButtons() {
+    const wrap = document.getElementById('pwmQuickPills');
+    wrap.innerHTML = '';
+    const presets = (idlePwmVal === 1500)
+      ? [
+          { lbl: '🛑 Nötr / Dur', val: 1500, cls: 'pill-btn red' },
+          { lbl: '▼ 1300', val: 1300, cls: 'pill-btn' },
+          { lbl: '▼ 1400', val: 1400, cls: 'pill-btn' },
+          { lbl: '▲ 1580', val: 1580, cls: 'pill-btn' },
+          { lbl: '▲ 1650', val: 1650, cls: 'pill-btn' },
+          { lbl: '▲ 1750', val: 1750, cls: 'pill-btn' },
+          { lbl: '🚀 1900', val: 1900, cls: 'pill-btn' }
+        ]
+      : [
+          { lbl: '🛑 Dur (1000)', val: 1000, cls: 'pill-btn red' },
+          { lbl: '1150', val: 1150, cls: 'pill-btn' },
+          { lbl: '1300', val: 1300, cls: 'pill-btn' },
+          { lbl: '1500', val: 1500, cls: 'pill-btn' },
+          { lbl: '1700', val: 1700, cls: 'pill-btn' },
+          { lbl: '1850', val: 1850, cls: 'pill-btn' },
+          { lbl: '🚀 2000', val: 2000, cls: 'pill-btn' }
+        ];
+    presets.forEach(p => {
+      const b = document.createElement('button');
+      b.className = p.cls;
+      b.textContent = p.lbl;
+      b.onclick = () => quickPwm(p.val);
+      wrap.appendChild(b);
+    });
+    const resetBtn = document.createElement('button');
+    resetBtn.className = 'pill-btn';
+    resetBtn.style.marginLeft = 'auto';
+    resetBtn.textContent = '🔄 Rekor & mAh Sıfırla';
+    resetBtn.onclick = resetPeaksAndEnergy;
+    wrap.appendChild(resetBtn);
+  }
+
+  function updatePeakThrustLabel() {
+    const u = getUnit();
+    document.getElementById('pk_thrust').innerHTML = `TEPE: ${escapeHtml(formatThrustValOnly(peakThrust))}<br>${escapeHtml(u)}`;
+  }
+
+  function onUnitChange() {
+    const u = getUnit();
+    document.getElementById('g_thrust_unit').innerText = u;
+    updatePeakThrustLabel();
+    if (lastStatus) {
+      document.getElementById('g_thrust').innerText = lastStatus.hxOk ? formatThrustValOnly(lastStatus.thrust) : 'ERR';
+      document.getElementById('calLiveSummary').innerText = `Canlı: ${lastStatus.voltage.toFixed(2)}V | ${lastStatus.current.toFixed(2)}A | ${formatThrust(lastStatus.thrust)}`;
+    }
+    drawOscilloscope();
+    if (latestTestData) renderReportTableAndChart();
+    if (selectedHistoryData) renderHistoryTable(selectedHistoryData);
+  }
+
+  function resetPeaksAndEnergy() {
+    peakThrust = 0; peakCurr = 0; peakPower = 0;
+    idleVoltRef = 0; minVoltSeen = 0;
+    updatePeakThrustLabel();
+    document.getElementById('pk_curr').innerHTML = 'TEPE: 0.0<br>A';
+    if (isDeviceConnected()) sendCmd('/api/reset_energy').catch(() => {});
+    showToast("🔄 Tepe değerleri, voltaj çökmesi ve mAh sıfırlandı.", "info");
+  }
+
+  function updatePwmCard(pwm) {
+    document.getElementById('g_pwm').innerText = pwm;
+    const fill = document.getElementById('bar_pwm');
+    const lbl = document.getElementById('pk_load');
+    const centerTick = document.getElementById('pwmCenterTick');
+
+    if (idlePwmVal === 1500) {
+      centerTick.style.display = 'block';
+      let diff = pwm - 1500;
+      let pct = Math.min(100, Math.round((Math.abs(diff) / 500.0) * 100));
+      if (Math.abs(diff) <= 10) {
+        lbl.innerText = "0% NÖTR"; lbl.style.color = "var(--dim)";
+        fill.style.left = "50%"; fill.style.width = "0%";
+      } else if (diff > 0) {
+        lbl.innerText = "+" + pct + "% İLERİ"; lbl.style.color = "var(--blue-text)";
+        fill.className = "tc-bar-fill"; fill.style.left = "50%"; fill.style.width = (pct / 2.0) + "%";
+      } else {
+        lbl.innerText = "-" + pct + "% GERİ"; lbl.style.color = "var(--red-text)";
+        fill.className = "tc-bar-fill red"; fill.style.left = (50.0 - (pct / 2.0)) + "%"; fill.style.width = (pct / 2.0) + "%";
+      }
+    } else {
+      centerTick.style.display = 'none';
+      let pct = Math.max(0, Math.min(100, Math.round(((pwm - 1000) / 1000.0) * 100)));
+      lbl.innerText = pct + "% GAZ"; lbl.style.color = pct > 2 ? "var(--blue-text)" : "var(--dim)";
+      fill.className = "tc-bar-fill"; fill.style.left = "0%"; fill.style.width = pct + "%";
+    }
+  }
+
+  function updateVoltageSupplyCard(v, curr, mah, wh) {
+    const st = document.getElementById('lblBatState');
+    document.getElementById('g_volt').innerText = v.toFixed(2);
+    document.getElementById('v_wh').innerText = (wh || 0).toFixed(1) + 'Wh';
+    document.getElementById('lblEnergy').innerText = `Harcanan: ${(mah || 0).toFixed(0)} mAh`;
+    document.getElementById('lblPeakW').innerText = `Maks: ${peakPower.toFixed(0)} W`;
+
+    if (v < 2.0) {
+      st.innerText = "YOK"; st.style.color = "var(--dim)";
+      document.getElementById('v_idle').innerText = "0.0V";
+      document.getElementById('v_min').innerText = "0.0V";
+      document.getElementById('v_sag').innerText = "0.0V";
+      return;
+    }
+
+    if (curr < 0.4 && (!isRunning) && Math.abs(parseInt(document.getElementById('lblLivePwm').innerText, 10) - idlePwmVal) <= 20) {
+      if (idleVoltRef === 0) idleVoltRef = v;
+      else idleVoltRef = (idleVoltRef * 0.9) + (v * 0.1);
+    }
+    if (idleVoltRef === 0) idleVoltRef = v;
+    if (minVoltSeen === 0 || v < minVoltSeen) minVoltSeen = v;
+
+    let sag = Math.max(0, idleVoltRef - v);
+    document.getElementById('v_idle').innerText = idleVoltRef.toFixed(1) + 'V';
+    document.getElementById('v_min').innerText = minVoltSeen.toFixed(1) + 'V';
+    document.getElementById('v_sag').innerText = '-' + sag.toFixed(1) + 'V';
+
+    const sagBar = document.getElementById('bar_sag');
+    if (sag > 2.5) { st.innerText = "ÇÖKME!"; st.style.color = "var(--red-text)"; sagBar.style.background = "var(--red)"; }
+    else if (curr > 2.0) { st.innerText = "YÜKTE"; st.style.color = "var(--blue-text)"; sagBar.style.background = "var(--blue)"; }
+    else { st.innerText = "SABİT"; st.style.color = "var(--green-text)"; sagBar.style.background = "var(--green)"; }
+  }
+
+  function updateLoadAura(curr, pwm) {
+    let ratio = Math.min(1.0, curr / Math.max(20, maxLimA * 0.65));
+    let pwmRatio = Math.abs(pwm - idlePwmVal) / 500.0;
+    let load = Math.max(ratio, pwmRatio * 0.55);
+
+    if (load < 0.20) {
+      document.documentElement.style.setProperty('--aura-color', '#26262c');
+      document.documentElement.style.setProperty('--aura-glow', 'rgba(59,130,246,0.0)');
+    } else if (load < 0.65) {
+      document.documentElement.style.setProperty('--aura-color', '#3b82f6');
+      document.documentElement.style.setProperty('--aura-glow', 'rgba(59,130,246,0.20)');
+    } else {
+      document.documentElement.style.setProperty('--aura-color', '#ef4444');
+      document.documentElement.style.setProperty('--aura-glow', 'rgba(239,68,68,0.34)');
+    }
+  }
+
+  function drawOscilloscope() {
+    const cvs = document.getElementById('oscCanvas');
+    const ctx = cvs.getContext('2d');
+    const W = cvs.width, H = cvs.height;
+    ctx.clearRect(0, 0, W, H);
+
+    ctx.strokeStyle = '#1b1b22'; ctx.lineWidth = 1;
+    for (let i = 1; i < 10; i++) { let x = Math.round((W / 10) * i) + 0.5; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+    for (let j = 1; j < 4; j++) { let y = Math.round((H / 4) * j) + 0.5; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+
+    let maxG = oscData.length > 0 ? Math.max(...oscData.map(d => d.g), 1000) : 1000;
+    let maxA = oscData.length > 0 ? Math.max(...oscData.map(d => d.a), 15) : 15;
+    document.getElementById('oscScaleLbl').innerText = `[Ölçek: ${formatThrust(maxG)} / ${maxA.toFixed(0)} A]`;
+
+    if (oscData.length < 2) return;
+
+    ctx.strokeStyle = '#10b981'; ctx.lineWidth = 2.2; ctx.beginPath();
+    oscData.forEach((d, i) => {
+      let x = (i / 149) * W;
+      let y = H - 8 - (d.g / maxG) * (H - 20);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+
+    ctx.strokeStyle = '#3b82f6'; ctx.lineWidth = 1.9; ctx.beginPath();
+    oscData.forEach((d, i) => {
+      let x = (i / 149) * W;
+      let y = H - 8 - (d.a / maxA) * (H - 20);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  }
+
+  function scheduleNextPoll(delayMs) {
+    if (pollTimer) clearTimeout(pollTimer);
+    pollTimer = setTimeout(pollStatus, delayMs);
+  }
+
+  function pollStatus() {
+    pollTimer = null;
+    if (!isDeviceConnected()) {
+      scheduleNextPoll(350);
+      return;
+    }
+    // BLE uzerinde buyuk rapor/gecmis aktarimi surerken /api/status kuyrugunu sisirme
+    if (bleConnected && activeHeavyReqs > 0) {
+      scheduleNextPoll(250);
+      return;
+    }
+
+    backendFetch('/api/status')
+      .then(r => r.json())
+      .then(d => {
+        lastStatus = d;
+        let wasRunning = isRunning;
+        isRunning = d.running;
+        if (wasRunning && !isRunning) onTestFinished();
+
+        if (d.hxOk && d.thrust > peakThrust) peakThrust = d.thrust;
+        if (d.current > peakCurr) peakCurr = d.current;
+        if (d.power > peakPower) peakPower = d.power;
+
+        document.getElementById('dispNetAdc').innerText = d.netAdc;
+        document.getElementById('lblLivePwm').innerText = d.pwm;
+        document.getElementById('dispNetCurrV').innerText = (d.netCurrV || 0).toFixed(3) + ' V';
+        document.getElementById('calLiveSummary').innerText = `Canlı: ${d.voltage.toFixed(2)}V | ${d.current.toFixed(2)}A | ${formatThrust(d.thrust)}`;
+
+        if (d.adc) {
+          document.getElementById('d_gp26').innerText = d.adc[0].toFixed(3) + 'V';
+          document.getElementById('d_gp27').innerText = d.adc[1].toFixed(3) + 'V';
+          document.getElementById('d_gp28').innerText = d.adc[2].toFixed(3) + 'V';
+        }
+
+        document.getElementById('boxManual').style.display = isRunning ? 'none' : 'block';
+        document.getElementById('testProgBox').style.display = isRunning ? 'block' : 'none';
+
+        if (isRunning) {
+          let elapsed = Date.now() - testStartTime;
+          let pct = Math.min(99, Math.round((elapsed / expectedTestMs) * 100));
+          let remSec = Math.max(0, Math.ceil((expectedTestMs - elapsed) / 1000));
+          document.getElementById('progBarFill').style.width = pct + '%';
+          document.getElementById('progStepTxt').innerText = `⚡ OTOMATİK TEST: ${d.pwm} µs (%${pct})`;
+          document.getElementById('progEtaTxt').innerText = `KALAN: ~${remSec} SN`;
+        }
+
+        updatePwmCard(d.pwm);
+
+        document.getElementById('g_thrust').innerText = d.hxOk ? formatThrustValOnly(d.thrust) : 'ERR';
+        updatePeakThrustLabel();
+        let newtonVal = (d.thrust / 1000.0) * 9.80665;
+        document.getElementById('lblNewton').innerText = newtonVal.toFixed(2) + ' N';
+        const dirEl = document.getElementById('g_thrust_dir');
+        if (d.isRev) { dirEl.innerText = "TERS"; dirEl.style.color = "var(--red-text)"; }
+        else { dirEl.innerText = "İLERİ"; dirEl.style.color = "var(--green-text)"; }
+
+        let gScale = Math.max(peakThrust * 1.15, 2000);
+        document.getElementById('bar_thrust').style.width = Math.min(100, (d.thrust / gScale) * 100) + '%';
+        document.getElementById('pbar_thrust').style.left = Math.min(98, (peakThrust / gScale) * 100) + '%';
+
+        document.getElementById('g_curr').innerText = d.current.toFixed(2);
+        document.getElementById('pk_curr').innerHTML = `TEPE: ${peakCurr.toFixed(1)}<br>A`;
+        document.getElementById('g_power').innerText = d.power.toFixed(0) + ' W';
+        document.getElementById('g_eff').innerText = d.eff.toFixed(2) + ' g/W';
+        let aScale = Math.max(peakCurr * 1.15, 30);
+        document.getElementById('bar_curr').style.width = Math.min(100, (d.current / aScale) * 100) + '%';
+        document.getElementById('pbar_curr').style.left = Math.min(98, (peakCurr / aScale) * 100) + '%';
+
+        updateVoltageSupplyCard(d.voltage, d.current, d.mah, d.wh);
+        updateLoadAura(d.current, d.pwm);
+
+        if (!oscPaused) {
+          oscData.push({ g: d.hxOk ? d.thrust : 0, a: d.current });
+          if (oscData.length > 150) oscData.shift();
+          drawOscilloscope();
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        scheduleNextPoll(bleConnected ? 180 : 150);
+      });
+  }
+
+  // =========================================================================
+  // 7. SÜRGÜ, OTOMATİK TEST VE PWM HİZALAMALI LAZER RAPOR GRAFİĞİ
+  // =========================================================================
+  function showTab(id, btn) {
+    if (isRunning) return;
+    document.querySelectorAll('.tab-page').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+    if (btn) btn.classList.add('active');
+    if (id === 'tab-history') refreshHistoryList();
+    if (id === 'tab-cal' && isDeviceConnected()) loadInitialHw(false);
+  }
+
+  async function sendCmd(url) {
+    let r = await backendFetch(url);
+    if (r.status === 401) {
+      lockEngineerMode("PIN geçersiz veya oturum kilitlendi.");
+      throw new Error("Yetkisiz PIN");
+    }
+    if (!r.ok) {
+      let msg = "İşlem Başarısız";
+      try { const t = await r.text(); if (t) msg = t; } catch(e) {}
+      throw new Error(msg);
+    }
+    return r;
+  }
+
+  function updateSliderVisual(val) {
+    const sl = document.getElementById('pwmSlider');
+    sl.value = val;
+    document.getElementById('lblTargetPwm').innerText = val;
+    let pct = Math.max(0, Math.min(100, ((val - 1000) / 1000.0) * 100));
+    sl.style.background = `linear-gradient(90deg, #3b82f6 0%, #3b82f6 ${pct}%, #27272a ${pct}%, #27272a 100%)`;
+  }
+
+  function onSliderMove(val) {
+    updateSliderVisual(val);
+    if (!isDeviceConnected()) return;
+    clearTimeout(sliderTimer);
+    sliderTimer = setTimeout(() => {
+      sendCmd('/api/set_manual_pwm?val=' + encodeURIComponent(val)).catch(() => {});
+    }, 65);
+  }
+
+  function onSliderRelease() {
+    if (document.getElementById('chkDeadman').checked) quickPwm(idlePwmVal);
+  }
+
+  function quickPwm(val) {
+    updateSliderVisual(val);
+    if (!isDeviceConnected()) return showToast("Önce bir karta bağlanın!", "warning");
+    sendCmd('/api/set_manual_pwm?val=' + encodeURIComponent(val)).catch(() => {});
+  }
+
+  function startTest() {
+    if (!isDeviceConnected()) return showToast("Önce Bluetooth veya USB ile bir karta bağlanın!", "warning");
+    const testName = (document.getElementById('t_name').value.trim() || 'Motor Testi').replace(/\|/g, '/');
+    const sStart = Math.min(2000, Math.max(1000, parseInt(document.getElementById('t_start').value, 10) || 1500));
+    const sStop = Math.min(2000, Math.max(1000, parseInt(document.getElementById('t_stop').value, 10) || 1900));
+    const sStep = Math.max(5, parseInt(document.getElementById('t_step').value, 10) || 20);
+    const sDelay = Math.max(400, parseInt(document.getElementById('t_delay').value, 10) || 500);
+    const stepsCount = Math.floor(Math.abs(sStop - sStart) / sStep) + 1;
+    const isBiDi = (idlePwmVal === 1500 && Math.min(sStart, sStop) < 1500 && Math.max(sStart, sStop) > 1500);
+    expectedTestMs = (stepsCount * sDelay) + (isBiDi ? 5000 : 2000);
+    testStartTime = Date.now();
+
+    const p = new URLSearchParams({
+      name: testName, start: sStart, stop: sStop, step: sStep, delay: sDelay,
+      az: document.getElementById('t_autozero').checked ? 1 : 0
+    });
+    sendCmd('/api/start?' + p.toString()).then(() => {
+      isRunning = true;
+      document.getElementById('secPreTest').style.display = 'none';
+      document.getElementById('secReport').style.display = 'none';
+      document.getElementById('tabBar').classList.add('disabled');
+      showToast("🚀 Otomatik test başlatıldı!", "success");
+    }).catch(e => showToast("Test başlatılamadı: " + e.message, "danger"));
+  }
+
+  function getReportPwmBounds() {
+    let pwms = [];
+    if (latestTestData && latestTestData.steps) latestTestData.steps.forEach(s => pwms.push(s.pwm));
+    if (compareTestData && compareTestData.steps) compareTestData.steps.forEach(s => pwms.push(s.pwm));
+    if (pwms.length === 0) return { minP: 1000, maxP: 2000 };
+    let minP = Math.min(...pwms);
+    let maxP = Math.max(...pwms);
+    if (minP === maxP) { minP -= 50; maxP += 50; }
+    return { minP, maxP };
+  }
+
+  let hoverIdx = -1;
+  document.getElementById('repChart').addEventListener('mousemove', (e) => {
+    if (!latestTestData || !latestTestData.steps || latestTestData.steps.length < 2) return;
+    const cvs = e.target;
+    const r = cvs.getBoundingClientRect();
+    const relX = ((e.clientX - r.left) / r.width) * cvs.width;
+    const padL = 52, padR = 52, plotW = cvs.width - padL - padR;
+    const { minP, maxP } = getReportPwmBounds();
+    const targetPwm = minP + Math.max(0, Math.min(1, (relX - padL) / plotW)) * (maxP - minP);
+
+    let bestIdx = 0, bestDiff = Infinity;
+    latestTestData.steps.forEach((s, i) => {
+      const diff = Math.abs(s.pwm - targetPwm);
+      if (diff < bestDiff) { bestDiff = diff; bestIdx = i; }
+    });
+    if (bestIdx !== hoverIdx) { hoverIdx = bestIdx; drawReportChart(); }
+  });
+  document.getElementById('repChart').addEventListener('mouseleave', () => { hoverIdx = -1; drawReportChart(); });
+
+  function onCompareChange() {
+    const uid = document.getElementById('selCompareTest').value;
+    if (!uid) { compareTestData = null; drawReportChart(); return; }
+    compareTestData = getLocalArchive().find(t => String(t.uid) === uid) || null;
+    drawReportChart();
+  }
+
+  function drawReportChart() {
+    const cvs = document.getElementById('repChart');
+    const ctx = cvs.getContext('2d');
+    const W = cvs.width, H = cvs.height;
+    ctx.clearRect(0, 0, W, H);
+    const steps = (latestTestData && latestTestData.steps) ? latestTestData.steps : [];
+    if (steps.length < 2) return;
+
+    const padL = 52, padR = 52, padT = 26, padB = 34;
+    const plotW = W - padL - padR, plotH = H - padT - padB;
+    const { minP, maxP } = getReportPwmBounds();
+    const pwmToX = (pwm) => padL + ((pwm - minP) / (maxP - minP)) * plotW;
+
+    let maxG = Math.max(...steps.map(s => s.g), 100);
+    let maxA = Math.max(...steps.map(s => s.a), 5);
+    if (compareTestData && compareTestData.steps && compareTestData.steps.length > 0) {
+      maxG = Math.max(maxG, ...compareTestData.steps.map(s => s.g));
+      maxA = Math.max(maxA, ...compareTestData.steps.map(s => s.a));
+    }
+
+    // Izgara
+    ctx.strokeStyle = '#1c1c22'; ctx.lineWidth = 1;
+    for (let i = 0; i <= 4; i++) {
+      let y = padT + (plotH * i / 4);
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+    }
+
+    // X ekseni PWM etiketleri
+    ctx.fillStyle = '#8e8e99';
+    ctx.font = '11px monospace';
+    ctx.textAlign = 'center';
+    for (let i = 0; i <= 4; i++) {
+      const pwmTick = Math.round(minP + ((maxP - minP) * i) / 4);
+      const tx = padL + (plotW * i) / 4;
+      ctx.fillText(pwmTick + ' µs', tx, H - 10);
+    }
+    ctx.textAlign = 'left';
+
+    // Kiayaslanan test (PWM eksenine hizali)
+    if (compareTestData && compareTestData.steps && compareTestData.steps.length > 1) {
+      const cmpSorted = [...compareTestData.steps].sort((a, b) => a.pwm - b.pwm);
+      ctx.save();
+      ctx.setLineDash([6, 4]);
+      ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 2; ctx.beginPath();
+      cmpSorted.forEach((s, i) => {
+        let x = pwmToX(s.pwm);
+        let y = padT + plotH - (s.g / maxG) * plotH;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    const sortedSteps = [...steps].sort((a, b) => a.pwm - b.pwm);
+    ctx.strokeStyle = '#10b981'; ctx.lineWidth = 2.6; ctx.beginPath();
+    sortedSteps.forEach((s, i) => {
+      let x = pwmToX(s.pwm);
+      let y = padT + plotH - (s.g / maxG) * plotH;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+
+    ctx.strokeStyle = '#3b82f6'; ctx.lineWidth = 2; ctx.beginPath();
+    sortedSteps.forEach((s, i) => {
+      let x = pwmToX(s.pwm);
+      let y = padT + plotH - (s.a / maxA) * plotH;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+
+    // Dinamik aralikli legend (ust uste binmeyi onler)
+    ctx.font = 'bold 12px monospace';
+    let lx = padL + 6;
+    const lblG = `━ İtki (Maks: ${formatThrust(maxG)})`;
+    ctx.fillStyle = '#10b981';
+    ctx.fillText(lblG, lx, padT - 8);
+    lx += ctx.measureText(lblG).width + 20;
+
+    const lblA = `━ Akım (Maks: ${maxA.toFixed(1)}A)`;
+    ctx.fillStyle = '#3b82f6';
+    ctx.fillText(lblA, lx, padT - 8);
+    lx += ctx.measureText(lblA).width + 20;
+
+    if (compareTestData) {
+      const lblC = `┅ Kıyas: ${compareTestData.name}`;
+      ctx.fillStyle = '#ef4444';
+      ctx.fillText(lblC, lx, padT - 8);
+    }
+
+    if (hoverIdx >= 0 && hoverIdx < steps.length) {
+      let s = steps[hoverIdx];
+      let cx = pwmToX(s.pwm);
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(cx, padT); ctx.lineTo(cx, padT + plotH); ctx.stroke();
+
+      let info = `${s.pwm}µs | ${formatThrust(s.g)} | ${s.a.toFixed(2)}A | ${s.w.toFixed(0)}W | ${s.eff.toFixed(2)} g/W`;
+      ctx.font = 'bold 12px monospace';
+      let tw = ctx.measureText(info).width + 16;
+      let bx = Math.min(W - tw - 10, Math.max(10, cx - tw / 2));
+      ctx.fillStyle = 'rgba(17,17,20,0.95)';
+      ctx.fillRect(bx, padT + 12, tw, 24);
+      ctx.strokeStyle = '#3b82f6';
+      ctx.strokeRect(bx, padT + 12, tw, 24);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(info, bx + 8, padT + 28);
+    }
+  }
+
+  function renderReportTableAndChart() {
+    if (!latestTestData) return;
+    const steps = latestTestData.steps || [];
+    let bestEff = null;
+    let html = '';
+    steps.forEach(r => {
+      if (r.g > 80 && (!bestEff || r.eff > bestEff.eff)) bestEff = r;
+      let dirTxt = r.isRev ? '<span style="color:var(--red-text)">Ters</span>' : '<span style="color:var(--green-text)">İleri</span>';
+      html += `<tr><td><b>${r.pwm}</b></td><td>${escapeHtml(formatThrust(r.g))}</td><td>${dirTxt}</td><td>${r.a.toFixed(2)}</td><td>${r.v.toFixed(2)}</td><td>${r.w.toFixed(1)}</td><td>${r.eff.toFixed(2)}</td></tr>`;
+    });
+    document.getElementById('tbReport').innerHTML = html;
+    document.getElementById('repSweetSpot').innerText = bestEff
+      ? `🏆 En Verimli: ${bestEff.pwm}µs (${bestEff.eff.toFixed(2)} g/W)`
+      : '';
+    drawReportChart();
+  }
+
+  function onTestFinished() {
+    document.getElementById('tabBar').classList.remove('disabled');
+    backendFetch('/api/get_latest_test')
+      .then(r => {
+        if (!r.ok) throw new Error("Rapor alınamadı");
+        return r.json();
+      })
+      .then(data => {
+        latestTestData = data;
+        compareTestData = null;
+        saveTestToLocalArchive(data);
+
+        document.getElementById('repTestTitle').innerText = "✅ " + (data.name || "TEST RAPORU");
+        if (data.startV && data.minV) {
+          let sag = (data.startV - data.minV).toFixed(2);
+          document.getElementById('repSagInfo').innerText = `📉 Sag: ${data.startV.toFixed(1)}V ➔ ${data.minV.toFixed(1)}V (-${sag}V)`;
+        } else {
+          document.getElementById('repSagInfo').innerText = '';
+        }
+        renderReportTableAndChart();
+        document.getElementById('secReport').style.display = 'block';
+
+        let maxG = Math.max(...(data.steps || []).map(s => s.g), 0);
+        showToast(`✅ Test Tamamlandı ve Arşive Kaydedildi! Maks: ${formatThrust(maxG)}`, 'success');
+
+        const sel = document.getElementById('selCompareTest');
+        sel.innerHTML = '';
+        const defOpt = document.createElement('option');
+        defOpt.value = '';
+        defOpt.textContent = 'Yok (Tek Grafik)';
+        sel.appendChild(defOpt);
+        getLocalArchive().slice(1).forEach(t => {
+          const opt = document.createElement('option');
+          opt.value = String(t.uid);
+          opt.textContent = `[${t.dateStr}] ${t.name} (${t.maxG.toFixed(0)}g)`;
+          sel.appendChild(opt);
+        });
+      })
+      .catch(e => showToast("Test raporu okunamadı: " + e.message, "danger"));
+  }
+
+  function downloadCsvData(dataObj) {
+    if (!dataObj || !dataObj.steps || dataObj.steps.length === 0) return showToast("İndirilecek veri yok!", "warning");
+    let csv = "\uFEFF# Test Adi: " + String(dataObj.name || '').replace(/[\r\n]/g, ' ') + "\n# Test ID: #" + (dataObj.id || 1) + "\n";
+    csv += "PWM(us);Itki_Mutlak(g);Yon;Akim(A);Gerilim(V);Guc(W);Verim(g/W)\n";
+    dataObj.steps.forEach(s => {
+      let dir = s.isRev ? "Ters (Itme)" : "Ileri (Cekme)";
+      csv += `${s.pwm};${s.g.toFixed(1)};${dir};${s.a.toFixed(2)};${s.v.toFixed(2)};${s.w.toFixed(1)};${s.eff.toFixed(2)}\n`;
+    });
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `test_${dataObj.id || 1}_${(dataObj.name || 'dyno').replace(/[^a-zA-Z0-9_-]/g, '_')}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast("📊 CSV Raporu İndirildi!", "success");
+  }
+
+  function resetTestView() {
+    document.getElementById('secReport').style.display = 'none';
+    document.getElementById('secPreTest').style.display = 'block';
+  }
+
+  function refreshHistoryList() {
+    const list = getLocalArchive();
+    const sel = document.getElementById('selHistory');
+    sel.innerHTML = '';
+    if (list.length === 0) {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = 'Henüz kayıtlı test yok';
+      sel.appendChild(opt);
+      document.getElementById('tbHistory').innerHTML = '';
+      selectedHistoryData = null;
+      return;
+    }
+    list.forEach(t => {
+      const opt = document.createElement('option');
+      opt.value = String(t.uid);
+      opt.textContent = `[${t.dateStr}] ${t.name} (${t.steps.length} Adım - Maks: ${t.maxG.toFixed(0)}g / ${t.maxA.toFixed(1)}A)`;
+      sel.appendChild(opt);
+    });
+    loadHistoryDetails();
+  }
+
+  function renderHistoryTable(data) {
+    let html = '';
+    (data.steps || []).forEach(r => {
+      let dirTxt = r.isRev ? 'Ters' : 'İleri';
+      html += `<tr><td>${r.pwm}</td><td>${escapeHtml(formatThrust(r.g))}</td><td>${dirTxt}</td><td>${r.a.toFixed(2)}</td><td>${r.v.toFixed(2)}</td><td>${r.w.toFixed(1)}</td><td>${r.eff.toFixed(2)}</td></tr>`;
+    });
+    document.getElementById('tbHistory').innerHTML = html;
+  }
+
+  function loadHistoryDetails() {
+    const uid = document.getElementById('selHistory').value;
+    if (!uid) return;
+    selectedHistoryData = getLocalArchive().find(t => String(t.uid) === uid) || null;
+    if (selectedHistoryData) renderHistoryTable(selectedHistoryData);
+  }
+
+  // =========================================================================
+  // 8. KALİBRASYON, İNCE AYAR, PIN DEĞİŞTİRME & JSON KLONLAMA
+  // =========================================================================
+  function changePinCmd() {
+    const np = document.getElementById('new_pin_inp').value.trim();
+    if (!/^\d{4,7}$/.test(np)) return showToast("PIN yalnızca 4 ile 7 rakamdan oluşmalıdır!", "warning");
+    sendCmd('/api/change_pin?pin=' + encodeURIComponent(masterPin) + '&new_pin=' + encodeURIComponent(np)).then(() => {
+      masterPin = np;
+      document.getElementById('new_pin_inp').value = '';
+      showToast('🔐 Yeni Mühendis PIN Şifresi Kaydedildi!', 'success');
+    }).catch(e => showToast("Hata: " + e.message, 'danger'));
+  }
+
+  function saveManualCal() {
+    const p = new URLSearchParams({
+      bat_mult: document.getElementById('man_bat_mult').value,
+      curr_mult: document.getElementById('man_curr_mult').value,
+      curr_zero: document.getElementById('man_curr_zero').value,
+      hx_scale: document.getElementById('man_hx_scale').value,
+      hx_offset: document.getElementById('man_hx_offset').value
+    });
+    sendCmd('/api/save_cal_manual?pin=' + encodeURIComponent(masterPin) + '&' + p.toString()).then(() => {
+      loadInitialHw(false);
+      showToast('💾 Kalibrasyon Katsayıları Kaydedildi!', 'success');
+    }).catch(e => showToast("Hata: " + e.message, 'danger'));
+  }
+
+  function exportCalJson() {
+    const backup = {
+      type: "MotorDyno_V5_CalBackup",
+      bat_mult: parseFloat(document.getElementById('man_bat_mult').value),
+      curr_mult: parseFloat(document.getElementById('man_curr_mult').value),
+      curr_zero: parseFloat(document.getElementById('man_curr_zero').value),
+      hx_scale: parseFloat(document.getElementById('man_hx_scale').value),
+      hx_offset: parseInt(document.getElementById('man_hx_offset').value, 10)
+    };
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = "dyno_kalibrasyon_yedek.json";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast("📤 Kalibrasyon yedeği indirildi!", "success");
+  }
+
+  function importCalJson(ev) {
+    const file = ev.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        const d = JSON.parse(e.target.result);
+        if (d.bat_mult !== undefined) document.getElementById('man_bat_mult').value = Number(d.bat_mult).toFixed(4);
+        if (d.curr_mult !== undefined) document.getElementById('man_curr_mult').value = Number(d.curr_mult).toFixed(4);
+        if (d.curr_zero !== undefined) document.getElementById('man_curr_zero').value = Number(d.curr_zero).toFixed(5);
+        if (d.hx_scale !== undefined) document.getElementById('man_hx_scale').value = Number(d.hx_scale).toFixed(3);
+        if (d.hx_offset !== undefined) document.getElementById('man_hx_offset').value = parseInt(d.hx_offset, 10);
+        saveManualCal();
+      } catch (err) {
+        showToast("Geçersiz JSON yedek dosyası!", "danger");
+      }
+      ev.target.value = '';
+    };
+    reader.readAsText(file);
+  }
+
+  function doCalZero() {
+    sendCmd('/api/cal_zero?pin=' + encodeURIComponent(masterPin)).then(() => {
+      loadInitialHw(false);
+      showToast('✅ Sıfır Akım Ofseti (0A) Kaydedildi!', 'success');
+    }).catch(e => showToast("Hata: " + e.message, 'danger'));
+  }
+
+  function addCurrPoint() {
+    let a = document.getElementById('cal_curr_a').value;
+    if (!a || parseFloat(a) <= 0) return showToast('Geçerli bir akım değeri girin!', 'warning');
+    backendFetch('/api/read_net_curr_v').then(r => r.json()).then(d => {
+      if (d.v <= 0.002) return showToast('Sensör sıfır okuyor! Motorun akım çektiğinden emin olun.', 'warning');
+      currCalPoints.push({ a: parseFloat(a), v: d.v });
+      let h = '';
+      currCalPoints.forEach((p, i) => { h += `<tr><td>${i + 1}</td><td>${p.a.toFixed(2)} A</td><td>${p.v.toFixed(3)} V</td></tr>`; });
+      document.querySelector('#tbCurrCal tbody').innerHTML = h;
+      document.getElementById('cal_curr_a').value = '';
+      showToast('Akım noktası eklendi.', 'info');
+    }).catch(e => showToast("Okuma hatası: " + e.message, 'danger'));
+  }
+
+  function finishCurrScale() {
+    if (currCalPoints.length === 0) return showToast('En az 1 nokta ekleyin!', 'warning');
+    backendFetch('/api/calc_curr_scale?pin=' + encodeURIComponent(masterPin), { method:'POST', body:JSON.stringify(currCalPoints) })
+      .then(async r => {
+        const msg = await r.text();
+        if (r.status === 401) { lockEngineerMode("PIN geçersiz veya oturum kilitlendi."); throw new Error(msg); }
+        if (!r.ok) throw new Error(msg);
+        return msg;
+      })
+      .then(msg => {
+        loadInitialHw(false);
+        showToast(msg, 'success'); currCalPoints = []; document.querySelector('#tbCurrCal tbody').innerHTML = '';
+      })
+      .catch(e => showToast("Hata: " + e.message, 'danger'));
+  }
+
+  function addVoltPoint() {
+    let v = document.getElementById('cal_volt_v').value;
+    if (!v || parseFloat(v) <= 0) return showToast('Geçerli voltaj girin!', 'warning');
+    backendFetch('/api/read_raw_v').then(r => r.json()).then(d => {
+      if (d.raw <= 0.05) return showToast('Sensör sıfır okuyor! Batarya bağlı mı?', 'warning');
+      voltCalPoints.push({ v: parseFloat(v), raw: d.raw });
+      let h = '';
+      voltCalPoints.forEach((p, i) => { h += `<tr><td>${i + 1}</td><td>${p.v.toFixed(2)} V</td><td>${p.raw.toFixed(3)} V</td></tr>`; });
+      document.querySelector('#tbVoltCal tbody').innerHTML = h;
+      document.getElementById('cal_volt_v').value = '';
+      showToast('Voltaj noktası eklendi.', 'info');
+    }).catch(e => showToast("Okuma hatası: " + e.message, 'danger'));
+  }
+
+  function finishVoltScale() {
+    if (voltCalPoints.length === 0) return showToast('En az 1 nokta ekleyin!', 'warning');
+    backendFetch('/api/calc_volt_scale?pin=' + encodeURIComponent(masterPin), { method:'POST', body:JSON.stringify(voltCalPoints) })
+      .then(async r => {
+        const msg = await r.text();
+        if (r.status === 401) { lockEngineerMode("PIN geçersiz veya oturum kilitlendi."); throw new Error(msg); }
+        if (!r.ok) throw new Error(msg);
+        return msg;
+      })
+      .then(msg => {
+        loadInitialHw(false);
+        showToast(msg, 'success'); voltCalPoints = []; document.querySelector('#tbVoltCal tbody').innerHTML = '';
+      })
+      .catch(e => showToast("Hata: " + e.message, 'danger'));
+  }
+
+  function doTare() {
+    sendCmd('/api/tare?pin=' + encodeURIComponent(masterPin)).then(() => {
+      loadInitialHw(false);
+      calPoints = []; document.querySelector('#tbCal tbody').innerHTML = '';
+      showToast('⚖️ Dara Alındı! Terazi sıfırlandı.', 'success');
+    }).catch(e => showToast("Hata: " + e.message, 'danger'));
+  }
+
+  function addCalPoint() {
+    let w = document.getElementById('cal_w').value;
+    if (!w || parseFloat(w) <= 0) return showToast('Geçerli bir ağırlık girin!', 'warning');
+    backendFetch('/api/read_raw').then(r => r.json()).then(d => {
+      if (d.raw === 0) return showToast('Sensör sıfır okuyor!', 'warning');
+      calPoints.push({ w: parseFloat(w), raw: d.raw });
+      let h = '';
+      calPoints.forEach((p, i) => { h += `<tr><td>${i + 1}</td><td>${p.w} g</td><td>${p.raw}</td></tr>`; });
+      document.querySelector('#tbCal tbody').innerHTML = h;
+      document.getElementById('cal_w').value = '';
+      showToast('Ağırlık noktası eklendi.', 'info');
+    }).catch(e => showToast("Okuma hatası: " + e.message, 'danger'));
+  }
+
+  function finishScale() {
+    if (calPoints.length === 0) return showToast('En az 1 nokta ekleyin!', 'warning');
+    backendFetch('/api/calc_scale?pin=' + encodeURIComponent(masterPin), { method:'POST', body:JSON.stringify(calPoints) })
+      .then(async r => {
+        const msg = await r.text();
+        if (r.status === 401) { lockEngineerMode("PIN geçersiz veya oturum kilitlendi."); throw new Error(msg); }
+        if (!r.ok) throw new Error(msg);
+        return msg;
+      })
+      .then(msg => {
+        loadInitialHw(false);
+        showToast(msg, 'success'); calPoints = []; document.querySelector('#tbCal tbody').innerHTML = '';
+      })
+      .catch(e => showToast("Hata: " + e.message, 'danger'));
+  }
+
+  function saveFailsafe() {
+    const p = new URLSearchParams({
+      max_a: document.getElementById('fs_max_a').value,
+      max_g: document.getElementById('fs_max_g').value,
+      min_v: document.getElementById('fs_min_v').value,
+      ramp: document.getElementById('fs_ramp_speed').value
+    });
+    sendCmd('/api/save_failsafe?pin=' + encodeURIComponent(masterPin) + '&' + p.toString()).then(() => {
+      loadInitialHw(false);
+      showToast('🛡️ Emniyet ve Rampa Ayarları Kaydedildi.', 'success');
+    }).catch(e => showToast("Hata: " + e.message, 'danger'));
+  }
+
+  function saveHw() {
+    const pinV = document.getElementById('hw_pin_v').value;
+    const pinA = document.getElementById('hw_pin_a').value;
+    const escPin = document.getElementById('hw_esc').value;
+    if (pinV === pinA) return showToast('Voltaj ve Akım pinleri aynı olamaz!', 'danger');
+    if (escPin === pinV || escPin === pinA) return showToast('ESC pini Voltaj/Akım ADC piniyle çakışıyor!', 'danger');
+
+    const safeName = document.getElementById('hw_dev_name').value.trim().replace(/\|/g, '-');
+    const p = new URLSearchParams({
+      dev_name: safeName,
+      pin_v: pinV,
+      pin_a: pinA,
+      esc_type: document.getElementById('hw_esc_type').value,
+      esc: escPin,
+      hx: document.getElementById('hw_hx').value,
+      mario: document.getElementById('hw_mario').checked ? 1 : 0,
+      beeps: document.getElementById('hw_beeps').checked ? 1 : 0
+    });
+    sendCmd('/api/save_hw?pin=' + encodeURIComponent(masterPin) + '&' + p.toString()).then(() => {
+      loadInitialHw(true);
+      showToast('🔧 Donanım Ayarları Güncellendi.', 'success');
+    }).catch(e => showToast("Hata: " + e.message, 'danger'));
+  }
+
+  function loadInitialHw(syncSlider = true) {
+    if (!isDeviceConnected()) return;
+    backendFetch('/api/get_hw').then(r => {
+      if (!r.ok) throw new Error("Donanım bilgisi okunamadı");
+      return r.json();
+    }).then(d => {
+      if (d.dev_name) document.getElementById('hw_dev_name').value = d.dev_name;
+      document.getElementById('hw_pin_v').value = d.pin_v;
+      document.getElementById('hw_pin_a').value = d.pin_a;
+      document.getElementById('hw_esc_type').value = d.esc_type;
+      document.getElementById('hw_esc').value = d.esc;
+      document.getElementById('hw_hx').value = d.hx;
+      document.getElementById('hw_mario').checked = d.mario;
+      document.getElementById('hw_beeps').checked = d.beeps;
+      document.getElementById('fs_max_a').value = d.max_a;
+      document.getElementById('fs_max_g').value = d.max_g;
+      document.getElementById('fs_min_v').value = d.min_v || 0;
+      document.getElementById('fs_ramp_speed').value = d.ramp_speed;
+
+      maxLimA = d.max_a || 95;
+      maxLimG = d.max_g || 19500;
+
+      if (d.bat_mult !== undefined) document.getElementById('man_bat_mult').value = Number(d.bat_mult).toFixed(4);
+      if (d.curr_mult !== undefined) document.getElementById('man_curr_mult').value = Number(d.curr_mult).toFixed(4);
+      if (d.curr_zero !== undefined) document.getElementById('man_curr_zero').value = Number(d.curr_zero).toFixed(5);
+      if (d.hx_scale !== undefined) document.getElementById('man_hx_scale').value = Number(d.hx_scale).toFixed(3);
+      if (d.hx_offset !== undefined) document.getElementById('man_hx_offset').value = d.hx_offset;
+
+      idlePwmVal = (d.esc_type == 1) ? 1500 : 1000;
+      renderQuickPwmButtons();
+      if (syncSlider) {
+        updateSliderVisual(idlePwmVal);
+        document.getElementById('lblLivePwm').innerText = idlePwmVal;
+      }
+      document.getElementById('lblEscMode').innerText = (d.esc_type == 1) ? 'Nötr: 1500 µs' : 'Nötr: 1000 µs';
+    }).catch(() => {});
+  }
+
+  window.onload = () => {
+    updateMasterUI();
+    updateConnUI();
+    renderQuickPwmButtons();
+    updateSliderVisual(1500);
+    updatePeakThrustLabel();
+    drawOscilloscope();
+    pollStatus();
+  };
+</script>
+</body>
+</html>
